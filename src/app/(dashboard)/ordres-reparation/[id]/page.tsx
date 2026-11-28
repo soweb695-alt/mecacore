@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileDown, Printer } from "lucide-react";
+import { ClipboardCheck, FileDown, Printer } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { AssignMecanicien } from "@/components/or/assign-mecanicien";
 import { FicheControle } from "@/components/or/fiche-controle";
@@ -75,6 +75,10 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
                 <Printer className="size-4" aria-hidden />
                 OR à remplir
               </a>
+              <a href={`/api/ordres-reparation/${o.id}/fiche/pdf`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
+                <ClipboardCheck className="size-4" aria-hidden />
+                Imprimer la fiche de contrôle
+              </a>
               <a href={`/api/ordres-reparation/${o.id}/pdf`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
                 <FileDown className="size-4" aria-hidden />
                 PDF de l&apos;OR
@@ -85,6 +89,10 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
               <a href={`/api/ordres-reparation/${o.id}/pdf?remplir=1`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
                 <Printer className="size-4" aria-hidden />
                 OR à remplir
+              </a>
+              <a href={`/api/ordres-reparation/${o.id}/fiche/pdf`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
+                <ClipboardCheck className="size-4" aria-hidden />
+                Imprimer la fiche de contrôle
               </a>
               <a href={`/api/ordres-reparation/${o.id}/pdf?prix=1`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
                 <FileDown className="size-4" aria-hidden />

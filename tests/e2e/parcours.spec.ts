@@ -413,7 +413,8 @@ test("12. OR : travaux, fiche de contrôle et kilométrage par l'atelier, puis f
     return { status: r.status, type: r.headers.get("content-type") };
   });
   expect(fiche).toEqual({ status: 200, type: "application/pdf" });
-  await expect(page.getByRole("link", { name: "Imprimer la fiche" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Imprimer la fiche", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Imprimer la fiche de contrôle" })).toHaveAttribute("href", /\/fiche\/pdf$/);
   await page.goto("/ordres-reparation?vue=magasin");
   await page.getByRole("link", { name: "Finaliser la facture" }).click();
   await expect(page.getByRole("heading", { name: /Facture à émettre/ })).toBeVisible();
