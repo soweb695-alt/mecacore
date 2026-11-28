@@ -143,8 +143,11 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export function navFor(user: PermissionUser): NavItem[] {
-  return NAV_ITEMS.filter((item) => {
+  const items = NAV_ITEMS.filter((item) => {
     // Le tableau de bord est réservé aux rôles qui ont accès aux clients (admin, secrétariat).
     return can(user, "read", item.resource);
   });
+  // Atelier : le planning avant les ordres de réparation.
+  if (user?.role === "MECANICIEN") return [...items.filter((i) => i.href === "/rendez-vous"), ...items.filter((i) => i.href !== "/rendez-vous")];
+  return items;
 }

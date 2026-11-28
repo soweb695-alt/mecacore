@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "Tableau de bord" };
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  if (user.role === "MECANICIEN") redirect("/ordres-reparation");
+  if (user.role === "MECANICIEN") redirect("/rendez-vous");
   await rafraichirStatuts();
 
   const aujourdhui = jourParis();

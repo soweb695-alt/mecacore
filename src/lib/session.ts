@@ -40,6 +40,6 @@ export async function requireUser(): Promise<CurrentUser> {
 /** Pour les pages serveur : redirige vers l'accueil si le rôle n'a pas le droit. */
 export async function requirePage(action: Action, resource: Resource): Promise<CurrentUser> {
   const user = await requireUser();
-  if (!can(user, action, resource)) redirect(user.role === "MECANICIEN" ? "/ordres-reparation" : "/dashboard");
+  if (!can(user, action, resource)) redirect(user.role === "MECANICIEN" ? "/rendez-vous" : "/dashboard");
   return user;
 }
