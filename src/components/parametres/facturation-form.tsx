@@ -31,7 +31,7 @@ const AIDE_REMISE: Record<FacturationInput["affichageRemise"], string> = {
 };
 
 /** Paramètres › Facturation : un seul enregistrement pour tout l'onglet. */
-export function FacturationForm({ initial }: { initial: FacturationInput }) {
+export function FacturationForm({ initial, annee }: { initial: FacturationInput; annee: number }) {
   const router = useRouter();
   const [v, setV] = useState(initial);
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
@@ -105,6 +105,27 @@ export function FacturationForm({ initial }: { initial: FacturationInput }) {
             </Field>
           ))}
         </div>
+      </SectionParametres>
+
+      <SectionParametres
+        titre="Numérotation des factures"
+        description="Pour continuer la numérotation de votre ancien logiciel : indiquez le numéro de la prochaine facture. Le compteur ne peut qu'avancer (jamais de doublon) et repart à 1 le 1er janvier."
+      >
+        <Field
+          label={`Prochain numéro de facture (${annee})`}
+          htmlFor="prochain-numero"
+          error={erreurs.prochainNumeroFacture}
+          hint={Number.isInteger(v.prochainNumeroFacture) && v.prochainNumeroFacture > 0 ? `La prochaine facture émise portera le numéro ${v.prefixFacture || "FAC"}-${annee}-${String(v.prochainNumeroFacture).padStart(4, "0")}.` : undefined}
+          className="max-w-sm"
+        >
+          <Input
+            id="prochain-numero"
+            inputMode="numeric"
+            value={Number.isFinite(v.prochainNumeroFacture) ? String(v.prochainNumeroFacture) : ""}
+            aria-invalid={!!erreurs.prochainNumeroFacture}
+            onChange={(e) => set("prochainNumeroFacture", e.target.value.trim() === "" ? Number.NaN : Number(e.target.value.replace(/\s/g, "")))}
+          />
+        </Field>
       </SectionParametres>
 
       <SectionParametres titre="Mentions légales sur factures" description="Conditions générales de vente et pénalités de retard, imprimées en bas de chaque facture.">

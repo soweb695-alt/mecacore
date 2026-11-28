@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { route } from "@/lib/api";
 import { facturationSchema, MENTION_ACCORD_OR_DEFAUT, MENTIONS_FACTURE_DEFAUT } from "@/lib/validators/parametres";
+import { reglerProchainNumeroFacture } from "@/lib/services/numerotation";
 
 /**
  * Paramètres › Facturation (administrateur) : modes de paiement proposés, délai de paiement des nouveaux clients,
@@ -9,7 +10,9 @@ import { facturationSchema, MENTION_ACCORD_OR_DEFAUT, MENTIONS_FACTURE_DEFAUT } 
 export const PUT = route({ permission: ["update", "parametre"], body: facturationSchema }, async ({ body }) => {
   const mentions = body.mentionsFacture.trim();
   const accord = body.mentionAccordOR.trim();
-  await db.parametreGarage.update({
+  await db.$transaction(async (tx) => {
+    await reglerProchainNumeroFacture(tx, body.prochainNumeroFacture, body.prefixFacture);
+    await tx.parametreGarage.update({
     where: { id: 1 },
     data: {
       modesPaiement: body.modesPaiement,
@@ -22,6 +25,7 @@ export const PUT = route({ permission: ["update", "parametre"], body: facturatio
       mentionAccordOR: accord === "" || accord === MENTION_ACCORD_OR_DEFAUT ? null : accord,
       affichageRemise: body.affichageRemise,
     },
+    });
   });
   return { ok: true };
 });

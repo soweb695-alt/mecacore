@@ -51,6 +51,7 @@ const facturation = {
   prefixBonLivraison: "LIV",
   mentionsFacture: "CGV : paiement à réception.\nPénalités : 3 fois le taux légal.",
   mentionAccordOR: "Bon pour accord. Gardiennage facturé après 48 h.",
+  prochainNumeroFacture: 1,
   affichageRemise: "LIGNE",
 };
 
@@ -85,6 +86,22 @@ describe("Paramètres › Facturation", () => {
     expect(await statut({ prefixFacture: "DV" })).toBe(400);
     expect(await statut({ modesPaiement: [] })).toBe(400);
     expect(await statut({ delaiPaiementDefaut: 20 })).toBe(400);
+  });
+
+  it("prochain numéro de facture : reprend la numérotation d'un ancien logiciel, sans jamais revenir en arrière", async () => {
+    const statut = async (n: number) => (await facturationPut(req("/api/parametres/facturation", "PUT", { ...facturation, prochainNumeroFacture: n }), ctx())).status;
+    expect(await statut(124)).toBe(200);
+    const facture = async () => {
+      const { id } = await creerDevis(b.user.id, { type: "PIECE", clientId: b.client.id, lignes: [ligne(b.p1.id, 1)] });
+      await validerDevis(id, {});
+      return (await creerFactureDepuisDevis(id, b.user.id)).numero;
+    };
+    expect(await facture()).toMatch(/^FA-\d{4}-0124$/);
+    // 125 est le prochain : le même réglage est accepté, un numéro plus petit est refusé.
+    expect(await statut(125)).toBe(200);
+    expect(await statut(100)).toBe(400);
+    expect(await statut(0)).toBe(400);
+    expect(await facture()).toMatch(/^FA-\d{4}-0125$/);
   });
 
   it("le texte par défaut des mentions n'est pas figé en base", async () => {
