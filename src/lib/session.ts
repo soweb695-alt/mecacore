@@ -5,6 +5,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can, type Action, type Resource, type Role } from "@/lib/permissions";
+// Import statique : une importation dynamique pourrait créer une seconde instance du contexte garage.
+import { sansCloisonnement } from "@/lib/tenant";
 
 export interface CurrentUser {
   id: string;
@@ -46,4 +48,18 @@ export async function requirePage(action: Action, resource: Resource): Promise<C
   const user = await requireUser();
   if (!can(user, action, resource)) redirect(user.role === "MECANICIEN" ? "/rendez-vous" : "/dashboard");
   return user;
+}
+
+/** Super Admin connecté (compte de plateforme, relu en base à chaque requête) ; null sinon. */
+export const getSuperAdmin = cache(async (): Promise<{ id: string; email: string } | null> => {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.superAdmin || !session.user.id) return null;
+  return sansCloisonnement(() => db.superAdmin.findUnique({ where: { id: session.user.id }, select: { id: true, email: true } }));
+});
+
+/** Pages du Super Admin : connexion dédiée sinon. */
+export async function requireSuperAdmin() {
+  const sa = await getSuperAdmin();
+  if (!sa) redirect("/super-admin/login");
+  return sa;
 }

@@ -47,10 +47,13 @@ function creerClient() {
       async $allOperations({ model, operation, args, query, ...rest }) {
         const c = await contexteCourant();
         // Filtre applicatif (2e protection) : lectures, modifications, suppressions des tables des garages.
-        if (model && !MODELES_PLATEFORME.has(model) && AVEC_FILTRE.has(operation) && !c.bypass && c.tenantId) {
+        // Sans garage identifié (et hors traitement de plateforme) : filtre impossible, aucune ligne (sécurité par défaut,
+        // même si le rôle de connexion contournait la Row-Level Security).
+        if (model && !MODELES_PLATEFORME.has(model) && AVEC_FILTRE.has(operation) && !c.bypass) {
+          const tenantId = c.tenantId ?? "";
           const a = (args ?? {}) as { where?: Record<string, unknown> };
           const unique = operation.startsWith("findUnique") || operation === "update" || operation === "delete";
-          a.where = unique ? { ...a.where, tenantId: c.tenantId } : { AND: [a.where ?? {}, { tenantId: c.tenantId }] };
+          a.where = unique ? { ...a.where, tenantId } : { AND: [a.where ?? {}, { tenantId }] };
           args = a as typeof args;
         }
         // Déjà dans une transaction : le réglage du garage y a été posé au début.

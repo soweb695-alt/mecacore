@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { APP_NAME } from "@/lib/app";
 import { LoginForm } from "./login-form";
 
@@ -21,6 +22,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <p className="mb-6 mt-1 text-sm text-muted-foreground">Avec l&apos;e-mail et le mot de passe fournis par l&apos;administrateur du garage.</p>
         <LoginForm cible={cibleSure(sp.redirige)} />
         <p className="mt-6 text-xs text-muted-foreground">Mot de passe oublié : demandez à l&apos;administrateur de le réinitialiser (menu Collaborateurs).</p>
+        <p className="mt-4 text-sm text-muted-foreground">
+          Nouveau garage ?{" "}
+          <Link href="/inscription" className="text-link hover:underline">
+            Créer mon garage
+          </Link>
+        </p>
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ async function main() {
     const tables = await db.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
     await db.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t.tablename}"`).join(", ")} RESTART IDENTITY CASCADE`);
     await db.garage.create({ data: { id: "garage-e2e", nom: "Garage E2E", abonnement: "ACTIF" } });
+    await db.superAdmin.create({ data: { email: E2E.superAdmin.email, passwordHash: await bcrypt.hash(E2E.superAdmin.password, 12) } });
     const hash = (p: string) => bcrypt.hash(p, 12);
     await db.user.createMany({
       data: [

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { COULEUR_REGEX } from "@/lib/colors";
 
 // bcrypt ne lit que les 72 premiers octets : on les impose comme maximum.
-const motDePasse = z
+export const motDePasse = z
   .string()
   .min(12, "12 caractères minimum")
   .refine((v) => new TextEncoder().encode(v).length <= 72, "72 octets maximum");

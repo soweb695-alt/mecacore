@@ -20,7 +20,10 @@ export interface ContexteGarage {
   bypass: boolean;
 }
 
-const stockage = new AsyncLocalStorage<ContexteGarage>();
+// Instance unique pour tout le processus : le client Prisma est partagé (globalThis) entre les modules, qui peuvent
+// être chargés en plusieurs exemplaires (routes compilées séparément) ; chacun doit lire le même contexte.
+const globalGarage = globalThis as unknown as { __contexteGarage?: AsyncLocalStorage<ContexteGarage> };
+const stockage = (globalGarage.__contexteGarage ??= new AsyncLocalStorage<ContexteGarage>());
 
 /** Rétablit un contexte déjà calculé (rappel d'une transaction, exécuté par Prisma hors du contexte d'origine). */
 export function executerDansContexte<T>(c: ContexteGarage, fn: () => Promise<T>): Promise<T> {

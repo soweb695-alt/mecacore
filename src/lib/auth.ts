@@ -70,6 +70,30 @@ export const authOptions: NextAuthOptions = {
         };
       },
     }),
+    // Super Admin de la plateforme : compte séparé (table SuperAdmin), page /super-admin/login.
+    CredentialsProvider({
+      id: "super-admin",
+      name: "Super Admin",
+      credentials: {
+        email: { label: "Adresse e-mail", type: "email" },
+        password: { label: "Mot de passe", type: "password" },
+      },
+      async authorize(credentials, req) {
+        const parsed = loginSchema.safeParse(credentials);
+        if (!parsed.success) return null;
+        const cle = `super-admin:${clientIp(req?.headers as Record<string, unknown> | undefined)}`;
+        if (await estBloque(cle)) throw new Error("TROP_DE_TENTATIVES");
+        const sa = await sansCloisonnement(() => db.superAdmin.findUnique({ where: { email: parsed.data.email } }));
+        const ok = await bcrypt.compare(parsed.data.password, sa?.passwordHash ?? (await getDummyHash()));
+        if (!sa || !ok) {
+          await enregistrerEchec(cle);
+          return null;
+        }
+        await reinitialiser(cle);
+        // Rôle « ADMIN » pour le typage seulement : aucune donnée de garage n'est accessible (getCurrentUser renvoie null).
+        return { id: sa.id, email: sa.email, name: "Super Admin", role: "ADMIN", superAdmin: true };
+      },
+    }),
   ],
   callbacks: {
     async jwt({ token, user }) {
@@ -78,6 +102,7 @@ export const authOptions: NextAuthOptions = {
         token.role = user.role;
         // Garage de l'utilisateur : lu par le contexte garage de chaque requête (voir lib/tenant.ts).
         token.tenantId = user.tenantId;
+        token.superAdmin = user.superAdmin === true;
       }
       return token;
     },
@@ -85,6 +110,7 @@ export const authOptions: NextAuthOptions = {
       if (token?.id) {
         session.user.id = token.id;
         session.user.role = token.role;
+        session.user.superAdmin = token.superAdmin === true;
       }
       return session;
     },
