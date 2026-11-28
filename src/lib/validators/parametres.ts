@@ -163,6 +163,8 @@ export const facturationSchema = z
     prefixBonLivraison: prefixe("bon de livraison"),
     mentionsFacture: z.string().trim().max(3000, "3 000 caractères maximum"),
     mentionAccordOR: z.string().trim().max(1000, "1 000 caractères maximum"),
+    /** Prochain numéro du compteur des factures pour l'année en cours (reprise de la numérotation d'un ancien logiciel). */
+    prochainNumeroFacture: z.number({ message: "Numéro invalide" }).int("Nombre entier requis").min(1, "Numéro invalide").max(999_999, "Numéro trop grand"),
     affichageRemise: z.enum(AFFICHAGES_REMISE),
   })
   .refine((v) => new Set([v.prefixDevis, v.prefixFacture, v.prefixBonLivraison]).size === 3, { path: ["prefixFacture"], message: "Les trois préfixes doivent être différents" });

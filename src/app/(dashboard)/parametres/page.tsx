@@ -8,6 +8,8 @@ import { SectionParametres } from "@/components/parametres/section";
 import { SeuilForm } from "@/components/parametres/seuil-form";
 import { PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
+import { anneeParis } from "@/lib/numbering";
+import { prochainNumeroFactureActuel } from "@/lib/services/numerotation";
 import { modele } from "@/lib/messages/modeles-email";
 import { requirePage } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -51,6 +53,7 @@ export default async function ParametresPage({ searchParams }: { searchParams: P
 
       {onglet === "facturation" && (
         <FacturationForm
+          annee={anneeParis()}
           initial={{
             modesPaiement: g?.modesPaiement ?? ["CB", "ESPECES", "CHEQUE", "VIREMENT", "PLUSIEURS_FOIS"],
             delaiPaiementDefaut: g?.delaiPaiementDefaut ?? 30,
@@ -59,6 +62,7 @@ export default async function ParametresPage({ searchParams }: { searchParams: P
             prefixBonLivraison: g?.prefixBonLivraison ?? "BL",
             mentionsFacture: g?.mentionsFacture?.trim() || MENTIONS_FACTURE_DEFAUT,
             mentionAccordOR: g?.mentionAccordOR?.trim() || MENTION_ACCORD_OR_DEFAUT,
+            prochainNumeroFacture: await prochainNumeroFactureActuel(db),
             affichageRemise: g?.affichageRemise ?? "LIGNE",
           }}
         />

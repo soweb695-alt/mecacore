@@ -12,9 +12,15 @@ const PREFIXES: Partial<Record<TypeCompteur, "prefixDevis" | "prefixFacture" | "
   BL: "prefixBonLivraison",
 };
 
+/** Année civile à Paris (les compteurs repartent à 1 le 1er janvier). */
+export const anneeParis = (date = new Date()) => Number(new Intl.DateTimeFormat("fr-FR", { year: "numeric", timeZone: "Europe/Paris" }).format(date));
+
+/** Format des numéros : {PREFIXE}-{ANNEE}-{COMPTEUR sur 4 chiffres}. */
+export const formatNumero = (prefixe: string, annee: number, n: number) => `${prefixe}-${annee}-${String(n).padStart(4, "0")}`;
+
 /** Numéro séquentiel {PREFIXE}-{ANNEE}-{COMPTEUR_4}, incrémenté atomiquement dans la transaction. */
 export async function prochainNumero(tx: Tx, type: TypeCompteur, date = new Date()): Promise<string> {
-  const annee = Number(new Intl.DateTimeFormat("fr-FR", { year: "numeric", timeZone: "Europe/Paris" }).format(date));
+  const annee = anneeParis(date);
   const champ = PREFIXES[type];
   const params = champ ? await tx.parametreGarage.findUnique({ where: { id: 1 } }) : null;
   const prefixe = (champ && params?.[champ]) || type;
@@ -24,5 +30,5 @@ export async function prochainNumero(tx: Tx, type: TypeCompteur, date = new Date
     create: { type, annee, valeur: 1 },
     update: { valeur: { increment: 1 } },
   });
-  return `${prefixe}-${annee}-${String(compteur.valeur).padStart(4, "0")}`;
+  return formatNumero(prefixe, annee, compteur.valeur);
 }
