@@ -6,6 +6,7 @@ import { nomClient } from "@/lib/format";
 import { pdfBonLivraison } from "@/lib/pdf/bl";
 import { prochainNumero } from "@/lib/numbering";
 import { envoyerEmail } from "@/lib/services/messages";
+import { garageCourant } from "@/lib/tenant";
 
 export async function creerBonCommande(input: { fournisseur: string; lignes: { pieceId: string; quantite: number }[] }) {
   return db.$transaction(async (tx) => {
@@ -90,7 +91,7 @@ export async function envoyerBonLivraisonParEmail(id: string): Promise<{ resulta
   if (!bl.client || bl.client.anonymiseLe || !email) return { resultat: "sans_email", destinataire: null };
   const doc = await pdfBonLivraison(id);
   if (!doc) return { resultat: "echec", destinataire: email };
-  const params = await db.parametreGarage.findUnique({ where: { id: 1 } });
+  const params = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() } });
   const mail = emailBonLivraison({ garage: params?.nomGarage ?? "Garage", numero: bl.numero, client: nomClient(bl.client), telephone: params?.telephone ?? "" });
   const n = (await db.messageLog.count({ where: { cle: { startsWith: `bl:${id}:livre:` } } })) + 1;
   const res = await envoyerEmail({

@@ -12,7 +12,7 @@ import { GET as pdfGet } from "@/app/api/ordres-reparation/[id]/pdf/route";
 import { creerDevis, validerDevis } from "@/lib/services/devis";
 import { enregistrerSignature } from "@/lib/services/ordres";
 import { MENTION_ACCORD_OR_DEFAUT } from "@/lib/validators/parametres";
-import { creneau, ligne, resetDb, seedBase } from "./helpers";
+import { creneau, ligne, resetDb, seedBase , GARAGE_TEST } from "./helpers";
 
 let b: Awaited<ReturnType<typeof seedBase>>;
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -44,7 +44,7 @@ const telecharger = async (id: string, prix: boolean) => {
 beforeEach(async () => {
   await resetDb();
   b = await seedBase();
-  courant = { id: b.user.id, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" };
+  courant = { id: b.user.id, tenantId: GARAGE_TEST, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" };
 });
 
 describe("PDF de l'ordre de réparation", () => {
@@ -78,11 +78,11 @@ describe("PDF de l'ordre de réparation", () => {
 
   it("l'atelier n'obtient jamais les prix, et seulement pour ses propres ordres", async () => {
     const id = await ordre();
-    courant = { id: b.meca.id, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" };
+    courant = { id: b.meca.id, tenantId: GARAGE_TEST, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" };
     const t = textePdf((await telecharger(id, true)).pdf);
     expect(t).not.toContain("Total TTC");
     const autre = await db.user.create({ data: { email: "m2@test.fr", passwordHash: "x", firstName: "A", lastName: "B", role: "MECANICIEN" } });
-    courant = { id: autre.id, role: "MECANICIEN", email: "m2@test.fr", firstName: "A", lastName: "B" };
+    courant = { id: autre.id, tenantId: GARAGE_TEST, role: "MECANICIEN", email: "m2@test.fr", firstName: "A", lastName: "B" };
     expect((await telecharger(id, false)).status).toBe(403);
   });
 });

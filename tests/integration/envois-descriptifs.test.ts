@@ -16,11 +16,11 @@ import { enregistrerRdv } from "@/lib/services/rdv";
 import { pdfDevis } from "@/lib/pdf/devis";
 import { pdfFacture } from "@/lib/pdf/facture";
 import { ajouterJoursStr, jourParis } from "@/lib/time";
-import { resetDb, seedBase } from "./helpers";
+import { resetDb, seedBase , GARAGE_TEST } from "./helpers";
 
 let b: Awaited<ReturnType<typeof seedBase>>;
-const sec = (): CurrentUser => ({ id: b.user.id, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
-const meca = (): CurrentUser => ({ id: b.meca.id, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
+const sec = (): CurrentUser => ({ id: b.user.id, tenantId: GARAGE_TEST, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
+const meca = (): CurrentUser => ({ id: b.meca.id, tenantId: GARAGE_TEST, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
 const req = (url: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) =>
   new NextRequest(`http://localhost${url}`, { method, headers: { host: "localhost", ...(body ? { "content-type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
 

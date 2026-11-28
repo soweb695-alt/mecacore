@@ -8,7 +8,8 @@ if (process.env.NODE_ENV === "production") {
   process.exit(1);
 }
 
-const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL }) });
+// Données rattachées au garage n°1 (contexte garage posé pour toute la session, voir la Row-Level Security).
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL, options: "-c app.tenant_id=garage-principal -c app.bypass=on" }) });
 
 async function main() {
   const clients = [
@@ -18,7 +19,7 @@ async function main() {
     { type: "PARTICULIER" as const, firstName: "Paul", lastName: "Bernard", email: "p.bernard@example.com", phone: "07 11 22 33 44", vehicule: { immatriculation: "IJ-789-KL", marque: "Citroën", modele: "C3", annee: 2018, motorisation: "1.2 PureTech 82" } },
   ];
   for (const { vehicule, ...c } of clients) {
-    const existe = await db.vehicule.findUnique({ where: { immatriculation: vehicule.immatriculation } });
+    const existe = await db.vehicule.findFirst({ where: { immatriculation: vehicule.immatriculation } });
     if (existe) continue;
     await db.client.create({ data: { ...c, vehicules: { create: vehicule } } });
   }
@@ -30,7 +31,7 @@ async function main() {
     { reference: "MIC-2055516", nom: "Pneu Michelin 205/55 R16", marque: "Michelin", fournisseur: "Euromaster", categorie: "Pneumatiques", prixAchatHT: 74, prixVenteHT: 112, stock: 12, seuilAlerte: 4, taillePneu: "205/55 R16", referencesCroisees: [] },
     { reference: "BSH-DISQ-308", nom: "Disques de frein avant (paire)", marque: "Bosch", fournisseur: "Autodis", categorie: "Freinage", prixAchatHT: 96, prixVenteHT: 189, stock: 6, seuilAlerte: 2, referencesCroisees: [] },
   ];
-  for (const p of pieces) await db.piece.upsert({ where: { reference: p.reference }, update: {}, create: { ...p, prixVenteTTC: Math.round(p.prixVenteHT * 120) / 100 } });
+  for (const p of pieces) await db.piece.upsert({ where: { tenantId_reference: { tenantId: "garage-principal", reference: p.reference } }, update: {}, create: { ...p, prixVenteTTC: Math.round(p.prixVenteHT * 120) / 100 } });
   console.log("Données de démonstration chargées.");
 }
 

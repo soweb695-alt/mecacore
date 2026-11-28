@@ -1,12 +1,23 @@
 import { db } from "@/lib/db";
+import { avecGarage, definirGarageParDefautPourTests, sansCloisonnement } from "@/lib/tenant";
+
+/** Garage des tests : les services sont appelés hors requête web, dans ce garage par défaut. */
+export const GARAGE_TEST = "garage-test";
+definirGarageParDefautPourTests(GARAGE_TEST);
+
+/** Crée un garage (tenant) et ses paramètres, comme une inscription. */
+export async function creerGarage(id: string, nom: string) {
+  await sansCloisonnement(() => db.garage.create({ data: { id, nom } }));
+  await avecGarage(id, () =>
+    db.parametreGarage.create({ data: { nomGarage: nom, adresse: "1 rue Test", telephone: "0102030405", email: "t@t.fr", siret: "1", tvaNumber: "FR1", horaires: {} } }),
+  );
+}
 
 export async function resetDb() {
   const tables = await db.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   const liste = tables.map((t) => `"${t.tablename}"`).join(", ");
   await db.$executeRawUnsafe(`TRUNCATE TABLE ${liste} RESTART IDENTITY CASCADE`);
-  await db.parametreGarage.create({
-    data: { id: 1, nomGarage: "Garage Test", adresse: "1 rue Test", telephone: "0102030405", email: "t@t.fr", siret: "1", tvaNumber: "FR1", horaires: {} },
-  });
+  await creerGarage(GARAGE_TEST, "Garage Test");
 }
 
 export async function seedBase() {

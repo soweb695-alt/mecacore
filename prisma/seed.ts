@@ -4,7 +4,10 @@ import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Role } from "../src/generated/prisma/client";
 
-const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL }) });
+// Garage n°1 (créé par la migration « multi_garages ») : les données de départ lui appartiennent. Connexion avec le
+// contexte garage posé pour toute la session (Row-Level Security), sur l'URL directe (pas le pooler).
+const GARAGE = "garage-principal";
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL, options: `-c app.tenant_id=${GARAGE} -c app.bypass=on` }) });
 
 function motDePasse(envKey: string): { value: string; generated: boolean } {
   const fourni = process.env[envKey];
@@ -13,6 +16,7 @@ function motDePasse(envKey: string): { value: string; generated: boolean } {
 }
 
 async function main() {
+  await db.garage.upsert({ where: { id: GARAGE }, update: {}, create: { id: GARAGE, nom: "Garage principal", abonnement: "ACTIF" } });
   const comptes: { role: Role; email: string; firstName: string; lastName: string; pwdKey: string }[] = [
     { role: "ADMIN", email: process.env.SEED_ADMIN_EMAIL ?? "admin@garage.local", firstName: "Karim", lastName: "Martin", pwdKey: "SEED_ADMIN_PASSWORD" },
     { role: "SECRETARIAT", email: process.env.SEED_SECRETARIAT_EMAIL ?? "secretariat@garage.local", firstName: "Nadia", lastName: "Roux", pwdKey: "SEED_SECRETARIAT_PASSWORD" },
@@ -40,10 +44,9 @@ async function main() {
   }
 
   await db.parametreGarage.upsert({
-    where: { id: 1 },
+    where: { tenantId: GARAGE },
     update: {},
     create: {
-      id: 1,
       nomGarage: "Garage Martin",
       adresse: "12 rue de l'Atelier, 69000 Lyon",
       telephone: "04 78 00 00 00",

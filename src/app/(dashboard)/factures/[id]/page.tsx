@@ -23,6 +23,7 @@ import { montantRemise, tauxRemiseLigne } from "@/lib/remise";
 import { tarifsActifs } from "@/lib/services/tarifs";
 import { requirePage } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { garageCourant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Facture" };
 
@@ -124,7 +125,7 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
       </>
     );
   }
-  const banque = await db.parametreGarage.findUnique({ where: { id: 1 }, select: { iban: true, bic: true } });
+  const banque = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { iban: true, bic: true } });
   const iban = !!banque?.iban && !!banque.bic;
   const marges = canSeeMargins(user);
   const total = Number(f.totalTTC);

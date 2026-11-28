@@ -4,6 +4,8 @@ import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { db } from "@/lib/db";
 import { clientIp, estBloque, enregistrerEchec, MAX_TENTATIVES_COMPTE, reinitialiser } from "@/lib/rate-limit";
+import { NOM_COOKIE_SESSION } from "@/lib/session-cookie";
+import { sansCloisonnement } from "@/lib/tenant";
 import { loginSchema } from "@/lib/validators/auth";
 
 export const BCRYPT_COST = 12;
@@ -23,10 +25,7 @@ export const authOptions: NextAuthOptions = {
   pages: { signIn: "/login" },
   cookies: {
     sessionToken: {
-      name:
-        process.env.NEXTAUTH_URL?.startsWith("https://")
-          ? "__Secure-next-auth.session-token"
-          : "next-auth.session-token",
+      name: NOM_COOKIE_SESSION,
       options: {
         httpOnly: true,
         sameSite: "lax",
@@ -51,9 +50,11 @@ export const authOptions: NextAuthOptions = {
         const cleCompte = `login-compte:${parsed.data.email}`;
         if ((await estBloque(cle)) || (await estBloque(cleCompte, MAX_TENTATIVES_COMPTE))) throw new Error("TROP_DE_TENTATIVES");
 
-        const user = await db.user.findUnique({ where: { email: parsed.data.email } });
+        // Recherche du compte tous garages confondus (1 e-mail = 1 garage) : seul traitement de connexion hors cloisonnement.
+        const user = await sansCloisonnement(() => db.user.findUnique({ where: { email: parsed.data.email }, include: { garage: { select: { statut: true } } } }));
         const ok = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? (await getDummyHash()));
-        if (!user || !ok || !user.isActive) {
+        // Garage suspendu par le Super Admin : connexion refusée (même message, rien n'est révélé).
+        if (!user || !ok || !user.isActive || user.garage.statut !== "ACTIF") {
           await enregistrerEchec(cle);
           await enregistrerEchec(cleCompte);
           return null;
@@ -65,6 +66,7 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           name: `${user.firstName} ${user.lastName}`,
           role: user.role,
+          tenantId: user.tenantId,
         };
       },
     }),
@@ -74,6 +76,8 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.id = user.id;
         token.role = user.role;
+        // Garage de l'utilisateur : lu par le contexte garage de chaque requête (voir lib/tenant.ts).
+        token.tenantId = user.tenantId;
       }
       return token;
     },

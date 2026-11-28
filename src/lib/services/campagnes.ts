@@ -6,6 +6,7 @@ import { rendreCampagneHtml } from "@/lib/campagne-contenu";
 import { lienDesinscription } from "@/lib/desinscription";
 import { envoyerEmail } from "@/lib/services/messages";
 import type { Prisma } from "@/generated/prisma/client";
+import { garageCourant } from "@/lib/tenant";
 
 export const MAX_DESTINATAIRES = 500;
 const SIMULTANES = 5;
@@ -59,7 +60,7 @@ export async function envoyerCampagne(id: string) {
   const c = await db.campagne.findUnique({ where: { id } });
   if (!c || c.type !== "MANUELLE" || !c.sujet || !c.contenu) throw new ApiError(404, "Campagne introuvable", "INTROUVABLE");
   if (c.envoyeeLe && c.nbEchecs === 0) throw new ApiError(409, "Cette campagne a déjà été envoyée", "DEJA_ENVOYEE");
-  const { expediteurEmail } = (await db.parametreGarage.findUnique({ where: { id: 1 }, select: { expediteurEmail: true } })) ?? { expediteurEmail: null };
+  const { expediteurEmail } = (await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { expediteurEmail: true } })) ?? { expediteurEmail: null };
   if (!configBrevo(expediteurEmail)) throw new ApiError(503, `L'envoi d'e-mails n'est pas configuré (manque ${manquesBrevo(expediteurEmail).join(" et ")}).`, "EMAIL_NON_CONFIGURE");
 
   const destinataires = await db.client.findMany({
@@ -77,7 +78,7 @@ export async function envoyerCampagne(id: string) {
     : await db.campagne.updateMany({ where: { id, envoyeeLe: null }, data: { envoyeeLe: new Date() } });
   if (claim.count === 0) throw new ApiError(409, "Cette campagne est déjà en cours d'envoi", "DEJA_ENVOYEE");
 
-  const params = await db.parametreGarage.findUnique({ where: { id: 1 } });
+  const params = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() } });
   const garage = params?.nomGarage ?? "Garage";
   let envoyes = 0;
   let echecs = 0;

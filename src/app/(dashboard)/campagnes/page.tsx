@@ -13,6 +13,7 @@ import { can } from "@/lib/permissions";
 import { compterDestinataires } from "@/lib/services/campagnes";
 import { requirePage } from "@/lib/session";
 import { AUDIENCES } from "@/lib/validators/campagne";
+import { garageCourant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Campagnes" };
 
@@ -23,7 +24,7 @@ export default async function CampagnesPage() {
     db.campagne.findMany({ where: { type: "AUTOMATIQUE" }, orderBy: { joursAvant: "desc" } }),
     compterDestinataires(),
   ]);
-  const params = await db.parametreGarage.findUnique({ where: { id: 1 }, select: { expediteurEmail: true } });
+  const params = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { expediteurEmail: true } });
   const brevo = configBrevo(params?.expediteurEmail) !== null;
   const edition = can(user, "update", "campagne");
 

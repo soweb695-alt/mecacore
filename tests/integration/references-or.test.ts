@@ -14,7 +14,7 @@ import { pdfOrdreARemplir } from "@/lib/pdf/ordre";
 import { creerDevis, validerDevis } from "@/lib/services/devis";
 import { ajouterPhoto, enregistrerSignature } from "@/lib/services/ordres";
 import { enregistrerTarif } from "@/lib/services/tarifs";
-import { creneau, ligne, resetDb, seedBase } from "./helpers";
+import { creneau, ligne, resetDb, seedBase , GARAGE_TEST } from "./helpers";
 
 let b: Awaited<ReturnType<typeof seedBase>>;
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -36,7 +36,7 @@ function textePdf(pdf: Uint8Array): string {
 beforeEach(async () => {
   await resetDb();
   b = await seedBase();
-  courant = { id: b.user.id, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" };
+  courant = { id: b.user.id, tenantId: GARAGE_TEST, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" };
 });
 
 describe("références sur les devis et factures", () => {

@@ -10,12 +10,13 @@ import { db } from "@/lib/db";
 import { manquesBrevo } from "@/lib/integrations/brevo";
 import { requirePage } from "@/lib/session";
 import { lireHoraires } from "@/lib/validators/parametres";
+import { garageCourant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Mon Garage" };
 
 export default async function MonGaragePage() {
   await requirePage("update", "parametre");
-  const g = await db.parametreGarage.findUnique({ where: { id: 1 } });
+  const g = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() } });
   return (
     <>
       <PageHeader title="Mon Garage" description="Coordonnées et mentions légales des PDF, horaires d'ouverture, envoi des e-mails, logo et IBAN. Les modèles d'e-mails sont dans Paramètres › Communication." />

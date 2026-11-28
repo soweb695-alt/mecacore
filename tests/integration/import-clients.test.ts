@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { analyserCsv } from "@/lib/import-pieces";
 import { importerClients } from "@/lib/services/import-clients";
 import { CSV_PENNYLANE } from "../fixtures/pennylane";
-import { resetDb } from "./helpers";
+import { resetDb , GARAGE_TEST } from "./helpers";
 
 let courant: CurrentUser | null = null;
 vi.mock("@/lib/session", () => ({ getCurrentUser: async () => courant }));
@@ -15,7 +15,7 @@ const rows = () => analyserCsv(CSV_PENNYLANE);
 
 beforeEach(async () => {
   await resetDb();
-  courant = { id: "u", role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" };
+  courant = { id: "u", tenantId: GARAGE_TEST, role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" };
 });
 
 describe("import de clients", () => {
@@ -26,12 +26,12 @@ describe("import de clients", () => {
     await importerClients(rows(), true);
     expect(await db.client.count()).toBe(3);
     expect(await db.client.count({ where: { marketingOptIn: true } })).toBe(0);
-    expect((await db.client.findUniqueOrThrow({ where: { refExterne: "id-1" } })).paymentTerms).toBe(0);
+    expect((await db.client.findFirstOrThrow({ where: { refExterne: "id-1" } })).paymentTerms).toBe(0);
   });
 
   it("un réimport met à jour les mêmes fiches, sans doublon et sans effacer les données saisies dans MecaCore", async () => {
     await importerClients(rows(), true);
-    const jean = await db.client.findUniqueOrThrow({ where: { refExterne: "id-1" } });
+    const jean = await db.client.findFirstOrThrow({ where: { refExterne: "id-1" } });
     // Saisi dans MecaCore après l'import : accord marketing, remise, téléphone modifié.
     await db.client.update({ where: { id: jean.id }, data: { marketingOptIn: true, discountRate: 5, phone: "0700000000" } });
     const r = await importerClients(rows(), true);
@@ -74,7 +74,7 @@ describe("import de clients", () => {
     };
     const ok = await importPost(envoi(), { params: Promise.resolve({}) });
     expect((await ok.json()).data).toMatchObject({ crees: 3 });
-    courant = { id: "u", role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" };
+    courant = { id: "u", tenantId: GARAGE_TEST, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" };
     expect((await importPost(envoi(), { params: Promise.resolve({}) })).status).toBe(403);
   });
 });

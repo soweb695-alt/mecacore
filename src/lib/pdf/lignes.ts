@@ -8,6 +8,7 @@ import { fromCents, montantsLigne, prixUnitaireTTC, toCents } from "@/lib/money"
 import { tauxRemiseLigne } from "@/lib/remise";
 import { lireLogo } from "@/lib/logo";
 import { LIBELLES_MODE, MENTION_ACCORD_OR_DEFAUT, MENTIONS_FACTURE_DEFAUT } from "@/lib/validators/parametres";
+import { garageCourant } from "@/lib/tenant";
 
 const eur = (n: number) => n.toFixed(2).replace(".", ",");
 const nb = (n: number) => String(n).replace(".", ",");
@@ -17,7 +18,7 @@ export async function garagePdf(): Promise<
   | (PdfDocData["garage"] & { iban: string | null; bic: string | null; affichageRemise: AffichageRemise; mentionsFacture: string; mentionAccordOR: string; modesPaiement: string[] })
   | null
 > {
-  const g = await db.parametreGarage.findUnique({ where: { id: 1 } });
+  const g = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() } });
   if (!g) return null;
   const l = await lireLogo();
   const logo = l ? { bytes: new Uint8Array(l.bytes), format: l.mime === "image/png" ? ("png" as const) : ("jpg" as const) } : undefined;

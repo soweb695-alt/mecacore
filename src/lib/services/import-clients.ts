@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { analyserLignesClients, cleNom, codePostalDe, type ClientImport } from "@/lib/import-clients";
+import { garageCourant } from "@/lib/tenant";
 
 export type ActionImportClient = "creer" | "maj" | "ignore" | "erreur";
 
@@ -101,7 +102,7 @@ export async function importerClients(rows: string[][], appliquer: boolean): Pro
 
   if (appliquer && aAppliquer.length > 0) {
     // Nouveau client sans délai dans le fichier : délai par défaut des Paramètres › Facturation.
-    const delaiDefaut = (await db.parametreGarage.findUnique({ where: { id: 1 }, select: { delaiPaiementDefaut: true } }))?.delaiPaiementDefaut ?? 30;
+    const delaiDefaut = (await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { delaiPaiementDefaut: true } }))?.delaiPaiementDefaut ?? 30;
     await db.$transaction(
       async (tx) => {
         for (const { c, id } of aAppliquer) {

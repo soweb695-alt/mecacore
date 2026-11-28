@@ -1,5 +1,6 @@
 import "server-only";
 import type { Tx } from "@/lib/db";
+import { garageCourant } from "@/lib/tenant";
 
 export type TypeCompteur = "DEVIS" | "FACTURE" | "ORDRE" | "BC" | "BL" | "RET";
 
@@ -22,12 +23,14 @@ export const formatNumero = (prefixe: string, annee: number, n: number) => `${pr
 export async function prochainNumero(tx: Tx, type: TypeCompteur, date = new Date()): Promise<string> {
   const annee = anneeParis(date);
   const champ = PREFIXES[type];
-  const params = champ ? await tx.parametreGarage.findUnique({ where: { id: 1 } }) : null;
+  const tenantId = await garageCourant();
+  const params = champ ? await tx.parametreGarage.findUnique({ where: { tenantId } }) : null;
   const prefixe = (champ && params?.[champ]) || type;
   // Upsert + increment : verrouillage de ligne géré par PostgreSQL.
   const compteur = await tx.compteur.upsert({
-    where: { type_annee: { type, annee } },
-    create: { type, annee, valeur: 1 },
+    where: { tenantId_type_annee: { tenantId, type, annee } },
+    // tenantId explicite : Prisma peut alors faire un INSERT … ON CONFLICT atomique (compteurs concurrents).
+    create: { tenantId, type, annee, valeur: 1 },
     update: { valeur: { increment: 1 } },
   });
   return formatNumero(prefixe, annee, compteur.valeur);

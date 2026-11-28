@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { route } from "@/lib/api";
 import { facturationSchema, MENTION_ACCORD_OR_DEFAUT, MENTIONS_FACTURE_DEFAUT } from "@/lib/validators/parametres";
 import { reglerProchainNumeroFacture } from "@/lib/services/numerotation";
+import { garageCourant } from "@/lib/tenant";
 
 /**
  * Paramètres › Facturation (administrateur) : modes de paiement proposés, délai de paiement des nouveaux clients,
@@ -13,7 +14,7 @@ export const PUT = route({ permission: ["update", "parametre"], body: facturatio
   await db.$transaction(async (tx) => {
     await reglerProchainNumeroFacture(tx, body.prochainNumeroFacture, body.prefixFacture);
     await tx.parametreGarage.update({
-    where: { id: 1 },
+    where: { tenantId: await garageCourant() },
     data: {
       modesPaiement: body.modesPaiement,
       delaiPaiementDefaut: body.delaiPaiementDefaut,

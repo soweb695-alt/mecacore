@@ -8,6 +8,8 @@ import { can, type Action, type Resource, type Role } from "@/lib/permissions";
 
 export interface CurrentUser {
   id: string;
+  /** Garage (tenant) de l'utilisateur : toutes ses données y sont limitées. */
+  tenantId: string;
   role: Role;
   email: string;
   firstName: string;
@@ -21,13 +23,15 @@ export interface CurrentUser {
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await getServerSession(authOptions);
   const id = session?.user?.id;
-  if (!id) return null;
+  if (!id || session.user.superAdmin) return null;
+  // Lecture limitée au garage de la session (cloisonnement) : un compte d'un autre garage n'est jamais trouvé.
   const user = await db.user.findUnique({
     where: { id },
-    select: { id: true, role: true, email: true, firstName: true, lastName: true, isActive: true },
+    select: { id: true, tenantId: true, role: true, email: true, firstName: true, lastName: true, isActive: true, garage: { select: { statut: true } } },
   });
-  if (!user || !user.isActive) return null;
-  return { id: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName };
+  // Compte désactivé ou garage suspendu par le Super Admin : accès coupé immédiatement.
+  if (!user || !user.isActive || user.garage.statut !== "ACTIF") return null;
+  return { id: user.id, tenantId: user.tenantId, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName };
 });
 
 /** Pour les pages serveur : redirige vers la connexion si non authentifié. */

@@ -14,6 +14,7 @@ import { modele } from "@/lib/messages/modeles-email";
 import { requirePage } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { MENTION_ACCORD_OR_DEFAUT, MENTIONS_FACTURE_DEFAUT } from "@/lib/validators/parametres";
+import { garageCourant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Paramètres" };
 
@@ -29,7 +30,7 @@ export default async function ParametresPage({ searchParams }: { searchParams: P
   await requirePage("update", "parametre");
   const sp = await searchParams;
   const onglet: Onglet = ONGLETS.some((o) => o.cle === sp.onglet) ? (sp.onglet as Onglet) : "facturation";
-  const g = await db.parametreGarage.findUnique({ where: { id: 1 } });
+  const g = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() } });
 
   return (
     <>

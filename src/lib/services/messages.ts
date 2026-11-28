@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { envoyerEmailBrevo } from "@/lib/integrations/brevo";
 import { envoyerSmsPartner } from "@/lib/integrations/sms-partner";
+import { garageCourant } from "@/lib/tenant";
 
 interface Envoi {
   /** Clé d'idempotence : un même événement n'est envoyé qu'une fois (ex. « rdv:ID:J-1 »). */
@@ -52,7 +53,7 @@ export async function envoyerEmail(e: Envoi & { subject: string; html: string; a
   if (!(await reserver(e, "EMAIL", e.subject))) return "deja";
   // Expéditeur : Paramètres › Communication (nom et adresse), sinon nom du garage et adresse de l'hébergeur.
   // Les réponses du client arrivent sur l'e-mail du garage (« Mon Garage »).
-  const g = await db.parametreGarage.findUnique({ where: { id: 1 }, select: { nomGarage: true, email: true, expediteurNom: true, expediteurEmail: true } });
+  const g = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { nomGarage: true, email: true, expediteurNom: true, expediteurEmail: true } });
   const r = await envoyerEmailBrevo({
     to: e.destinataire,
     subject: e.subject,
