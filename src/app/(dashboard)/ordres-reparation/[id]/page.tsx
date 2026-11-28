@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileDown } from "lucide-react";
+import { FileDown, Printer } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { AssignMecanicien } from "@/components/or/assign-mecanicien";
 import { FicheControle } from "@/components/or/fiche-controle";
@@ -11,6 +11,7 @@ import { LABELS, StatusBadge, TONE_ORDRE } from "@/components/status-badge";
 import { db } from "@/lib/db";
 import { nomClient } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { piecesParPrestation } from "@/lib/composition";
 import { lireDommages } from "@/lib/fiche-controle";
 import { obtenirFiche, signaturesFiche } from "@/lib/services/fiche-controle";
 import { requirePage } from "@/lib/session";
@@ -31,6 +32,8 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
         select: {
           numero: true,
           kilometrage: true,
+          // Lignes sans prix : pièces à monter par prestation (atelier).
+          lignes: { orderBy: { position: "asc" }, select: { type: true, designation: true, quantite: true, composition: true, piece: { select: { reference: true } } } },
           facture: { select: { id: true, statut: true, numero: true } },
           client: { select: { type: true, firstName: true, lastName: true, companyName: true, email: true } },
           vehicule: { select: { marque: true, modele: true, immatriculation: true, motorisation: true, kilometrage: true } },
@@ -45,6 +48,7 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
   const retours = can(user, "read", "retour") ? await db.retourPiece.count({ where: { ordreId: o.id } }) : null;
   const mecaniciens = mecano ? [] : await db.user.findMany({ where: { role: "MECANICIEN", isActive: true }, select: { id: true, firstName: true, lastName: true } });
   const v = o.devis.vehicule;
+  const travaux = piecesParPrestation(o.devis.lignes.map((l) => ({ type: l.type, designation: l.designation, quantite: Number(l.quantite), composition: l.composition, reference: l.piece?.reference })));
   const fiche = await obtenirFiche(o.id);
   const valideePar = fiche.valideeParId ? await db.user.findUnique({ where: { id: fiche.valideeParId }, select: { firstName: true } }) : null;
   const signatures = await signaturesFiche(fiche.id);
@@ -66,12 +70,22 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
         description={`${o.numero} · ${nomClient(o.devis.client)}${v?.motorisation ? ` · ${v.motorisation}` : ""}${o.kilometrage != null ? ` · ${o.kilometrage.toLocaleString("fr-FR")} km` : ""}`}
         actions={
           mecano ? (
-            <a href={`/api/ordres-reparation/${o.id}/pdf`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
-              <FileDown className="size-4" aria-hidden />
-              PDF de l&apos;OR
-            </a>
+            <>
+              <a href={`/api/ordres-reparation/${o.id}/pdf?remplir=1`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
+                <Printer className="size-4" aria-hidden />
+                OR à remplir
+              </a>
+              <a href={`/api/ordres-reparation/${o.id}/pdf`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
+                <FileDown className="size-4" aria-hidden />
+                PDF de l&apos;OR
+              </a>
+            </>
           ) : (
             <>
+              <a href={`/api/ordres-reparation/${o.id}/pdf?remplir=1`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
+                <Printer className="size-4" aria-hidden />
+                OR à remplir
+              </a>
               <a href={`/api/ordres-reparation/${o.id}/pdf?prix=1`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
                 <FileDown className="size-4" aria-hidden />
                 PDF avec prix
@@ -107,7 +121,8 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
         <OrdreTablette
           ordreId={o.id}
           statut={o.statut}
-          taches={o.taches.map((t) => ({ ...t, dureeHeures: Number(t.dureeHeures) }))}
+          taches={o.taches.map((t, i) => ({ ...t, dureeHeures: Number(t.dureeHeures), pieces: travaux.prestations[i]?.pieces ?? [] }))}
+          piecesSeules={travaux.seules}
           photos={o.photos}
           signature={!!o.signatureUrl}
           kilometrage={o.kilometrage ?? o.devis.vehicule?.kilometrage ?? o.devis.kilometrage}

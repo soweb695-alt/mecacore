@@ -4,6 +4,7 @@ import { Eye, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ColonneRef } from "@/components/devis/colonne-ref";
 import { DescriptifLigne, type PieceDescriptif } from "@/components/devis/descriptif-ligne";
 import { SearchPicker } from "@/components/devis/search-picker";
 import { apercu, OptionsFactureFields, optionsInitiales, payloadOptions, type OptionsFactureState } from "@/components/factures/options-facture";
@@ -21,8 +22,10 @@ interface Ligne {
   key: string;
   /** Ligne existante d'un brouillon : garde ses pièces de forfait. */
   id?: string;
-  /** Pièces comprises (forfait), pour information. */
-  composition?: string;
+  /** Pièces comprises dans le forfait (tarif), affichées dans la colonne « Réf. ». */
+  piecesTarif?: { reference: string; nom: string; quantite: number }[];
+  /** Référence de la pièce du stock (colonne « Réf. »). */
+  reference?: string | null;
   type: TypeLigne;
   designation: string;
   /** Descriptif imprimé sous la ligne (pré-rempli depuis le tarif, modifiable). */
@@ -112,7 +115,7 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
   const ajouterPiece = (p: PieceHit) =>
     setLignes((ls) => [
       ...ls,
-      { key: cle(), type: "PIECE", designation: `${p.nom} (${p.reference})`, quantite: "1", ...(!client?.remisePct && p.prixVenteTTC ? { prixUnitaireHT: String(prixHTDepuisTTC(p.prixVenteTTC, 20)), prixTTC: String(p.prixVenteTTC) } : avecHT(appliquerRemisePro(p.prixVenteHT, client?.remisePct ?? 0))), tvaRate: "20", pieceId: p.id, stock: p.stock, prixCatalogueHT: p.prixVenteHT },
+      { key: cle(), type: "PIECE", designation: p.nom, reference: p.reference, quantite: "1", ...(!client?.remisePct && p.prixVenteTTC ? { prixUnitaireHT: String(prixHTDepuisTTC(p.prixVenteTTC, 20)), prixTTC: String(p.prixVenteTTC) } : avecHT(appliquerRemisePro(p.prixVenteHT, client?.remisePct ?? 0))), tvaRate: "20", pieceId: p.id, stock: p.stock, prixCatalogueHT: p.prixVenteHT },
     ]);
 
   // La remise professionnelle suit le client : les pièces du stock sont recalculées depuis leur prix catalogue.
@@ -239,9 +242,9 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
           </div>
           {lignes.length === 0 && <p className="text-sm text-muted-foreground">Aucune ligne. Ajoutez une pièce du stock ou une ligne libre.</p>}
           {lignes.map((l) => (
-            <div key={l.key} className="grid grid-cols-2 items-end gap-2 rounded-lg border p-3 md:grid-cols-[9rem_1fr_6rem_7rem_7rem_6rem_auto]">
+            <div key={l.key} className="grid grid-cols-2 items-end gap-2 rounded-lg border p-3 md:grid-cols-[9rem_1fr_9rem_6rem_7rem_7rem_6rem_auto]">
               <Field label="Type" htmlFor={`type-${l.key}`}>
-                <NativeSelect id={`type-${l.key}`} value={l.type} disabled={!!l.pieceId || !!l.composition} onChange={(e) => maj(l.key, { type: e.target.value as TypeLigne })}>
+                <NativeSelect id={`type-${l.key}`} value={l.type} disabled={!!l.pieceId || !!l.piecesTarif?.length} onChange={(e) => maj(l.key, { type: e.target.value as TypeLigne })}>
                   {Object.entries(TYPES).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
@@ -249,9 +252,19 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
                   ))}
                 </NativeSelect>
               </Field>
-              <Field label="Désignation" htmlFor={`des-${l.key}`} className="col-span-2 md:col-span-1" hint={l.composition}>
+              <Field label="Désignation" htmlFor={`des-${l.key}`} className="col-span-2 md:col-span-1">
                 <Input id={`des-${l.key}`} maxLength={200} value={l.designation} onChange={(e) => maj(l.key, { designation: e.target.value })} />
               </Field>
+              <div className="col-span-2 self-start md:col-span-1">
+                <span className="mb-1.5 block text-sm font-medium">Réf.</span>
+                <ColonneRef
+                  reference={l.type === "PIECE" ? l.reference : null}
+                  piecesTarif={l.piecesTarif}
+                  pieces={l.piecesDescriptif}
+                  onPiecesChange={l.type === "PIECE" ? undefined : (p) => maj(l.key, { piecesDescriptif: p })}
+                  moment="à l'émission de la facture"
+                />
+              </div>
               <div className="col-span-full -mt-1 md:order-last">
                 <DescriptifLigne valeur={l.description ?? ""} designation={l.designation} onChange={(v) => maj(l.key, { description: v })} pieces={l.piecesDescriptif} onPiecesChange={(p) => maj(l.key, { piecesDescriptif: p })} moment="à l'émission de la facture" />
               </div>

@@ -299,6 +299,9 @@ test("12. OR : travaux, fiche de contrôle et kilométrage par l'atelier, puis f
   await page.getByLabel("Véhicule sélectionné").selectOption({ index: 1 });
   await page.getByLabel("Kilométrage").fill("84200");
   await page.locator('select[aria-label="Ajouter : Main d\'œuvre"]').selectOption({ index: 1 });
+  // Pièce placée sous la main d'œuvre : l'atelier la voit avec cette prestation.
+  await page.getByLabel("Ajouter une pièce du stock").fill("E2E");
+  await page.getByRole("option", { name: /E2E-PLAQ/ }).click();
   await page.getByRole("button", { name: "Enregistrer en brouillon" }).click();
   await expect(page).toHaveURL(/\/devis\/[a-z0-9]+$/);
   await page.getByRole("button", { name: "Valider le devis" }).click();
@@ -335,8 +338,16 @@ test("12. OR : travaux, fiche de contrôle et kilométrage par l'atelier, puis f
   });
   expect(pdfOr).toEqual({ status: 200, type: "application/pdf" });
   await page.reload();
-  await page.getByRole("button", { name: "Démarrer les travaux" }).click();
-  await expect(page.getByText("Travaux démarrés")).toBeVisible();
+  // Plus de chronomètre ni de bouton « Démarrer » : les travaux et leurs pièces sont listés directement.
+  await expect(page.getByRole("button", { name: "Démarrer les travaux" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Travaux et pièces" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Pièces" }).getByText("E2E-PLAQ")).toBeVisible();
+  // Photo : enregistrée en base (aucun stockage de fichiers requis) puis affichée.
+  await page.getByLabel("Ajouter une photo").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
+  await expect(page.getByText("Photo ajoutée")).toBeVisible();
+  await expect(page.getByAltText("Photo de l'ordre de réparation")).toBeVisible();
+  const srcPhoto = await page.getByAltText("Photo de l'ordre de réparation").getAttribute("src");
+  expect(await page.evaluate(async (u) => { const r = await fetch(u!); return `${r.status} ${r.headers.get("content-type")}`; }, srcPhoto)).toBe("200 image/jpeg");
   await expect(page.getByRole("button", { name: "Terminer l'ordre" })).toBeDisabled();
   await expect(page.getByText("Validez d'abord la fiche de contrôle ci-dessous.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Valider et transmettre au Magasin" })).toBeDisabled();

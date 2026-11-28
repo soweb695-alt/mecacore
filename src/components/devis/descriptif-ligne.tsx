@@ -39,7 +39,8 @@ export function correspondReference(mot: string, p: { reference: string; referen
 /**
  * Descriptif d'une ligne de devis ou de facture : pré-rempli depuis le tarif (forfait vidange…), modifiable pour ce
  * document uniquement, imprimé sous la désignation sur le PDF. Replié par défaut quand il est vide.
- * Une référence du stock tapée dans le texte est proposée : un clic la rattache à la ligne et elle sera déduite du stock.
+ * Une référence du stock tapée dans le texte est proposée : un clic la rattache à la ligne (elle apparaît alors dans la
+ * colonne « Réf. ») et elle sera déduite du stock.
  */
 export function DescriptifLigne({
   valeur,
@@ -58,7 +59,7 @@ export function DescriptifLigne({
   /** Moment où le stock est déduit (affiché à l'utilisateur). */
   moment?: string;
 }) {
-  const [ouvert, setOuvert] = useState(valeur.trim() !== "" || pieces.length > 0);
+  const [ouvert, setOuvert] = useState(valeur.trim() !== "");
   const [mot, setMot] = useState("");
   const [suggestions, setSuggestions] = useState<PieceTrouvee[]>([]);
   const requete = useRef(0);
@@ -115,7 +116,6 @@ export function DescriptifLigne({
           className="absolute right-1.5 top-1.5 rounded p-0.5 text-muted-foreground hover:bg-muted"
           onClick={() => {
             onChange("");
-            onPiecesChange?.([]);
             setMot("");
             setOuvert(false);
           }}
@@ -150,37 +150,6 @@ export function DescriptifLigne({
         </div>
       )}
 
-      {onPiecesChange && pieces.length > 0 && (
-        <div className="rounded-md bg-muted/60 px-2 py-1.5">
-          <p className="text-[11px] font-medium text-muted-foreground">Pièces sorties du stock {moment} (× quantité de la ligne) :</p>
-          <ul className="mt-1 flex flex-wrap gap-1.5">
-            {pieces.map((p, i) => (
-              <li key={p.pieceId} className="flex items-center gap-1 rounded border bg-background py-0.5 pl-2 pr-1 text-xs">
-                <span>
-                  <b>{p.reference}</b> · {p.nom} ×
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  step={1}
-                  inputMode="numeric"
-                  aria-label={`Quantité de ${p.reference}`}
-                  className="w-12 rounded border px-1 py-0.5 text-xs"
-                  value={p.quantite}
-                  onChange={(e) => {
-                    const q = Math.max(1, Math.min(1000, Math.trunc(Number(e.target.value) || 1)));
-                    onPiecesChange(pieces.map((x, j) => (j === i ? { ...x, quantite: q } : x)));
-                  }}
-                />
-                <button type="button" aria-label={`Ne plus déduire ${p.reference} du stock`} title="Ne plus déduire du stock" className="rounded p-0.5 text-muted-foreground hover:bg-muted" onClick={() => onPiecesChange(pieces.filter((_, j) => j !== i))}>
-                  <X className="size-3" aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

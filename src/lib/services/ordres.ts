@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { ApiError } from "@/lib/errors";
 import { can, type PermissionUser } from "@/lib/permissions";
 import { cloturerOrdre, creerBrouillonTx } from "@/lib/services/factures";
-import { putFichier, typeImage } from "@/lib/storage";
+import { typeImage } from "@/lib/storage";
 
 /** Charge l'OR et vérifie que l'utilisateur y a accès (le mécanicien ne voit que ses OR assignés). */
 export async function accesOrdre(user: PermissionUser, ordreId: string) {
@@ -26,12 +26,12 @@ export async function enregistrerSignature(ordreId: string, dataUrl: string) {
 
   const key = `signatures/${ordreId}.png`;
   // Transition conditionnelle : une seule signature possible.
+  // Enregistrée en base (le site hébergé n'a pas de stockage de fichiers) ; la clé sert à l'adresse de l'image.
   const r = await db.ordreReparation.updateMany({
     where: { id: ordreId, statut: "EN_ATTENTE_SIGNATURE" },
-    data: { statut: "SIGNE", signatureUrl: key, signeLe: new Date() },
+    data: { statut: "SIGNE", signatureUrl: key, signatureData: Uint8Array.from(buf), signeLe: new Date() },
   });
   if (r.count === 0) throw new ApiError(409, "Cet ordre est déjà signé", "DEJA_SIGNE");
-  await putFichier(key, buf, "image/png");
   return { key };
 }
 
@@ -41,8 +41,8 @@ export async function ajouterPhoto(ordreId: string, userId: string, fichier: Fil
   const type = typeImage(buf);
   if (!type) throw new ApiError(400, "Format d'image non pris en charge (PNG, JPEG ou WebP)", "FORMAT_INVALIDE");
   const key = `photos/${ordreId}/${randomUUID()}.${type.ext}`;
-  await putFichier(key, buf, type.mime);
-  const photo = await db.photoOR.create({ data: { ordreId, userId, url: key } });
+  // Enregistrée en base (la tablette réduit la photo avant l'envoi : quelques centaines de Ko).
+  const photo = await db.photoOR.create({ data: { ordreId, userId, url: key, data: Uint8Array.from(buf), mime: type.mime } });
   return { id: photo.id, url: key };
 }
 

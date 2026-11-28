@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ClientForm, type ClientCree } from "@/components/clients/client-form";
 import { VehiculeForm, type VehiculeSaved } from "@/components/clients/vehicule-form";
+import { ColonneRef } from "@/components/devis/colonne-ref";
 import { DescriptifLigne, type PieceDescriptif } from "@/components/devis/descriptif-ligne";
 import { NouvellePieceDialog, type PieceCreee } from "@/components/devis/nouvelle-piece-dialog";
 import { SearchPicker } from "@/components/devis/search-picker";
@@ -36,6 +37,8 @@ interface LigneState {
   prixTTC: string;
   tvaRate: string;
   pieceId: string | null;
+  /** Référence de la pièce du stock (colonne « Réf. »). */
+  reference?: string | null;
   stock: number | null;
   /** Seuil d'alerte de la pièce du stock (alerte si le devis fait passer le stock dessous). */
   seuilAlerte?: number | null;
@@ -253,7 +256,7 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
   function ajouterPiece(p: PieceHit | PieceCreee) {
     setLignes((ls) => [
       ...ls,
-      { key: nouvelleCle(), type: "PIECE", designation: `${p.nom} (${p.reference})`, quantite: "1", ...prixPiece(p.prixVenteHT, p.prixVenteTTC, remise, TVA), prixCatalogueTTC: p.prixVenteTTC ?? null, tvaRate: String(TVA), pieceId: p.id, stock: p.stock, seuilAlerte: "alerteActive" in p && p.alerteActive === false ? null : (p.seuilAlerte ?? null), prixAchatHT: voirMarges ? p.prixAchatHT : undefined, prixCatalogueHT: p.prixVenteHT, prixManuel: false },
+      { key: nouvelleCle(), type: "PIECE", designation: p.nom, reference: p.reference, quantite: "1", ...prixPiece(p.prixVenteHT, p.prixVenteTTC, remise, TVA), prixCatalogueTTC: p.prixVenteTTC ?? null, tvaRate: String(TVA), pieceId: p.id, stock: p.stock, seuilAlerte: "alerteActive" in p && p.alerteActive === false ? null : (p.seuilAlerte ?? null), prixAchatHT: voirMarges ? p.prixAchatHT : undefined, prixCatalogueHT: p.prixVenteHT, prixManuel: false },
     ]);
   }
 
@@ -550,6 +553,7 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
                 <tr className="bg-muted text-left text-xs text-muted-foreground">
                   <th className="rounded-l-lg px-2 py-2 font-medium">Type</th>
                   <th className="px-2 py-2 font-medium">Désignation</th>
+                  <th className="w-44 px-2 py-2 font-medium">Réf.</th>
                   <th className="w-20 px-2 py-2 font-medium">Qté</th>
                   <th className="w-28 px-2 py-2 font-medium">PU HT</th>
                   <th className="w-28 px-2 py-2 font-medium">PU TTC</th>
@@ -562,7 +566,7 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
               <tbody>
                 {lignes.length === 0 && (
                   <tr>
-                    <td colSpan={voirMarges ? 9 : 8} className="py-8 text-center text-muted-foreground">
+                    <td colSpan={voirMarges ? 10 : 9} className="py-8 text-center text-muted-foreground">
                       Ajoutez un forfait, de la main d&apos;œuvre ou une pièce.
                     </td>
                   </tr>
@@ -578,11 +582,15 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
                         <Input aria-label="Désignation" value={l.designation} maxLength={200} onChange={(e) => maj(l.key, { designation: e.target.value })} />
                         <DescriptifLigne valeur={l.description ?? ""} designation={l.designation} onChange={(v) => maj(l.key, { description: v })} pieces={l.piecesDescriptif} onPiecesChange={(p) => maj(l.key, { piecesDescriptif: p })} />
                         {alerte && <p className={alerte.niveau === "rupture" ? "mt-1 text-xs text-destructive" : "mt-1 text-xs text-warning"}>{alerte.texte}</p>}
-                        {l.piecesComprises && l.piecesComprises.length > 0 && (
-                          <p className="mt-1 text-[11px] leading-tight text-muted-foreground">
-                            Pièces comprises (déduites du stock à la validation) : {l.piecesComprises.map((p) => `${p.nom} (${p.reference}) × ${p.quantite}`).join(", ")}
-                          </p>
-                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        <ColonneRef
+                          reference={l.type === "PIECE" ? l.reference : null}
+                          piecesTarif={l.piecesComprises}
+                          pieces={l.piecesDescriptif}
+                          onPiecesChange={l.type === "PIECE" ? undefined : (p) => maj(l.key, { piecesDescriptif: p })}
+                          moment="à la validation du devis"
+                        />
                       </td>
                       <td className="px-2 py-1.5">
                         <Input aria-label="Quantité" inputMode="decimal" value={l.quantite} onChange={(e) => maj(l.key, { quantite: e.target.value })} />
