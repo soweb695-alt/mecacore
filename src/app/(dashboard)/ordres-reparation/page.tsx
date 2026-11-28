@@ -65,7 +65,7 @@ export default async function OrdresPage({ searchParams }: { searchParams: Promi
   if (mecano) {
     return (
       <>
-        <PageHeader title="Mes ordres de réparation" description="Touchez un ordre pour démarrer les travaux, cocher les tâches et ajouter des photos." />
+        <PageHeader title="Mes ordres de réparation" description="Touchez un ordre pour voir les travaux et les pièces, cocher les tâches et ajouter des photos." />
         {onglets}
         <div className="grid gap-3 md:grid-cols-2">
           {ordres.length === 0 && <p className="text-muted-foreground">Aucun ordre pour le moment.</p>}

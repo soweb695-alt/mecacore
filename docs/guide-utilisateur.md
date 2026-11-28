@@ -99,13 +99,13 @@ Chaque ordre de réparation a une **fiche de contrôle** remplie par le technici
 - Voir les marges (le prix d'achat des pièces est visible par l'administrateur et le Magasin, jamais par l'Atelier).
 
 ## Atelier (tablette)
-**Mes ordres de réparation** : touchez un ordre.
+**Rendez-vous** (premier lien du menu, page d'accueil à la connexion) : votre planning, ouvert sur la journée en cours ; boutons **Jour**, **Semaine** et **Mois** en haut du calendrier. Lecture seule.
+
+**Ordres de réparation** (« Mes OR ») : touchez un ordre.
 1. Faites signer le client si l'ordre est « En attente de signature ».
 2. Les **travaux et pièces** sont listés par prestation : sous chaque forfait ou main d'œuvre, les pièces à monter avec leur référence et leur quantité (une pièce du devis va avec la prestation placée juste au-dessus d'elle ; les pièces placées avant toute prestation sont dans « Pièces à prévoir »). Il n'y a plus de chronomètre ni de bouton « Démarrer ».
 3. Cochez les tâches faites, **Ajouter une photo** au besoin.
 4. Remplissez la **fiche de contrôle**, catégorie par catégorie : pour chaque point, touchez la colonne **Ok** ou le défaut (**Abîmé**, **N.C.**, **À réparer**), ou **N/A** si l'élément n'existe pas sur le véhicule (gyrophare, fanion…). Les papiers et accessoires de bord se cochent simplement (non coché = absent). Sur le **croquis**, touchez le schéma pour placer une croix sur un endroit abîmé (touchez une croix pour la retirer). Ajoutez vos **observations**, vérifiez votre nom et prénom, et **signez** au doigt. **Enregistrer** garde un brouillon ; **Valider et transmettre au Magasin** (tous les points renseignés, nom, prénom et signature) la verrouille et la rend visible au Magasin.
 5. **Terminer l'ordre** quand le travail est fini.
-
-**Rendez-vous** (menu de gauche) : votre planning de la semaine, en lecture seule.
 
 Vous ne voyez ni les prix ni les marges.

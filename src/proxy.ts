@@ -60,7 +60,7 @@ export async function proxy(req: NextRequest) {
 
   if (pathname === "/") {
     return withSecurity(
-      NextResponse.redirect(new URL(token.role === "MECANICIEN" ? "/ordres-reparation" : "/dashboard", req.url)),
+      NextResponse.redirect(new URL(token.role === "MECANICIEN" ? "/rendez-vous" : "/dashboard", req.url)),
     );
   }
   return withSecurity(NextResponse.next());

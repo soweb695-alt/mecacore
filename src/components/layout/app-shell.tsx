@@ -22,7 +22,7 @@ export function AppShell({ items, user, role, garage, children }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   // Pas de flèche de retour sur la page d'accueil de chaque rôle.
-  const accueil = pathname === "/dashboard" || pathname === "/ordres-reparation";
+  const accueil = pathname === "/dashboard" || (role === "MECANICIEN" ? pathname === "/rendez-vous" : pathname === "/ordres-reparation");
   return (
     <div className="flex min-h-screen">
       <div

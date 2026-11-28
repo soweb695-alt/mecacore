@@ -25,7 +25,8 @@ function plage(vue: VuePlanning, jour: string): [string, string] {
 export default async function RendezVousPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requirePage("read", "rdv");
   const sp = await searchParams;
-  const vue = VUES.includes(sp.vue as VuePlanning) ? (sp.vue as VuePlanning) : "week";
+  // L'atelier ouvre son planning sur la journée ; le bureau sur la semaine.
+  const vue = VUES.includes(sp.vue as VuePlanning) ? (sp.vue as VuePlanning) : user.role === "MECANICIEN" ? "day" : "week";
   const jour = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : jourParis();
   const [du, au] = plage(vue, jour);
 

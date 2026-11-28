@@ -133,12 +133,15 @@ test("4. le mécanicien n'accède ni aux marges ni aux prix d'achat", async ({ p
   await expect(page.getByText("Atelier", { exact: true }).first()).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Navigation principale" });
   await expect(nav.getByRole("link")).toHaveCount(2);
-  await expect(nav.getByRole("link", { name: "Rendez-vous" })).toBeVisible();
+  // Planning d'abord : c'est la page d'accueil de l'atelier (vue Jour), puis les ordres de réparation.
+  await expect(page).toHaveURL(/\/rendez-vous$/);
+  await expect(page.getByRole("heading", { name: "Mon planning" })).toBeVisible();
+  await expect(nav.getByRole("link").first()).toHaveText(/Rendez-vous/);
   await expect(nav.getByRole("link", { name: "Campagnes" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Ordres de réparation" })).toBeVisible();
   for (const chemin of ["/stock", "/factures", "/analyse", "/collaborateurs", "/devis", "/tarifs", "/campagnes", "/parametres", "/factures/nouvelle"]) {
     await page.goto(chemin);
-    await expect(page).toHaveURL(/\/ordres-reparation/);
+    await expect(page).toHaveURL(/\/rendez-vous/);
   }
   const statuts = await page.evaluate(async () => {
     const r: Record<string, number> = {};
