@@ -12,12 +12,13 @@ export const GET = route<undefined, undefined, { cle: string[] }>({ permission: 
   if (!m) throw new ApiError(404, "Fichier introuvable", "INTROUVABLE");
   const ordreId = m[1] ?? m[2];
   await accesOrdre(user, ordreId);
-  // Le fichier doit être référencé en base (empêche de lire un fichier arbitraire du stockage).
-  const reference = m[1]
-    ? await db.ordreReparation.count({ where: { id: ordreId, signatureUrl: cle } })
-    : await db.photoOR.count({ where: { ordreId, url: cle } });
-  if (!reference) throw new ApiError(404, "Fichier introuvable", "INTROUVABLE");
-  const buf = await getFichier(cle);
+  // Le fichier doit être référencé en base (empêche de lire un fichier arbitraire du stockage). Image enregistrée en
+  // base ; à défaut (ancienne image), lue dans le stockage de fichiers.
+  const enBase = m[1]
+    ? await db.ordreReparation.findFirst({ where: { id: ordreId, signatureUrl: cle }, select: { signatureData: true } }).then((o) => (o ? { data: o.signatureData } : null))
+    : await db.photoOR.findFirst({ where: { ordreId, url: cle }, select: { data: true } });
+  if (!enBase) throw new ApiError(404, "Fichier introuvable", "INTROUVABLE");
+  const buf = enBase.data ? Buffer.from(enBase.data) : await getFichier(cle);
   const type = buf && typeImage(buf);
   if (!buf || !type) throw new ApiError(404, "Fichier introuvable", "INTROUVABLE");
   return new NextResponse(new Uint8Array(buf), {

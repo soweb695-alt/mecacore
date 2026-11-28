@@ -18,9 +18,10 @@ let b: Awaited<ReturnType<typeof seedBase>>;
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const MO = { type: "MAIN_OEUVRE" as const, designation: "Remplacement plaquettes", quantite: 1, prixUnitaireHT: 60, tvaRate: 20 };
 
+/** pdf-lib écrit « stream\n…\nendstream » : le dernier octet compressé peut valoir \r, il ne faut pas le retirer. */
 function textePdf(pdf: Uint8Array): string {
   let out = "";
-  for (const m of Buffer.from(pdf).toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+  for (const m of Buffer.from(pdf).toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\nendstream/g)) {
     try {
       const flux = inflateSync(Buffer.from(m[1], "latin1")).toString("latin1");
       for (const h of flux.matchAll(/<([0-9A-Fa-f]+)>/g)) out += `${Buffer.from(h[1], "hex").toString("latin1")}\n`;
@@ -70,7 +71,7 @@ describe("PDF de l'ordre de réparation", () => {
     expect(t).toContain("Remplacement plaquettes");
     expect(t).not.toContain("Total TTC");
     expect(t).not.toMatch(/\d+,\d{2}\s?(€|EUR)/);
-    expect(t).toContain("Main d'oeuvre : 1 h");
+    expect(t).toContain("\n1 h\n");
     expect(t).toContain("Gardiennage factur");
     expect(t).toContain("Non sign");
   });

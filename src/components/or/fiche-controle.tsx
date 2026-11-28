@@ -145,7 +145,7 @@ export function FicheControle({
         </CardTitle>
         <div className="flex items-center gap-2">
           <StatusBadge tone={TONE_STATUT[statut]}>{LIBELLE_STATUT[statut]}</StatusBadge>
-          <a href={`/api/ordres-reparation/${ordreId}/fiche/pdf`} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+          <a href={`/api/ordres-reparation/${ordreId}/fiche/pdf`} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: "default" }))}>
             <Printer aria-hidden />
             Imprimer la fiche
           </a>

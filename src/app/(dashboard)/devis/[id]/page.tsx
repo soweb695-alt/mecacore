@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { libelleComposition } from "@/lib/composition";
+import { RefsLecture } from "@/components/devis/refs-lecture";
+import { sansReference } from "@/lib/composition";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DevisActions, LienDocument } from "@/components/devis/devis-actions";
@@ -102,13 +103,15 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
             remise: d.remise,
             lignes: d.lignes.map((l) => ({
               type: l.type,
-              designation: l.designation,
+              // La référence a sa colonne : retirée de la désignation si elle y figure (« Plaquettes (PLQ-1) »).
+              designation: l.reference ? sansReference(l.designation, l.reference) : l.designation,
               description: l.description ?? "",
               quantite: String(l.quantite),
               prixUnitaireHT: String(l.prixUnitaireHT),
               prixUnitaireTTC: l.prixUnitaireTTC,
               tvaRate: String(l.tvaRate),
               pieceId: l.pieceId,
+              reference: l.reference,
               tarifId: l.tarifId,
               piecesComprises: l.piecesComprises,
               piecesDescriptif: l.piecesDescriptif.map((p) => ({ pieceId: p.pieceId, reference: p.reference, nom: p.nom, quantite: p.quantite })),
@@ -131,6 +134,7 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
               <TableHeader>
                 <TableRow>
                   <TableHead>Désignation</TableHead>
+                  <TableHead>Réf.</TableHead>
                   <TableHead className="text-right">Qté</TableHead>
                   <TableHead className="text-right">PU TTC</TableHead>
                   <TableHead className="text-right">TVA</TableHead>
@@ -142,17 +146,17 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
                 {d.lignes.map((l) => (
                   <TableRow key={l.id}>
                     <TableCell>
-                      {l.designation}
+                      {l.reference ? sansReference(l.designation, l.reference) : l.designation}
                       {l.description && <div className="whitespace-pre-line text-xs text-muted-foreground">{l.description}</div>}
-                      {l.piecesComprises.length + l.piecesDescriptif.length > 0 && (
-                        <div className="text-xs text-muted-foreground">{libelleComposition([...l.piecesComprises, ...l.piecesDescriptif], l.quantite)}</div>
-                      )}
                       <div className="text-xs text-muted-foreground">{LABELS.typeLigne[l.type]}</div>
                       {l.prixCatalogueHT !== null && tauxRemiseLigne({ prixUnitaireHT: l.prixUnitaireHT, prixCatalogueHT: l.prixCatalogueHT }) > 0 && (
                         <div className="text-xs text-success">
                           Catalogue {eur(ttc(l.prixCatalogueHT, l.tvaRate))} TTC · remise pro {tauxRemiseLigne({ prixUnitaireHT: l.prixUnitaireHT, prixCatalogueHT: l.prixCatalogueHT })} %
                         </div>
                       )}
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <RefsLecture reference={l.type === "PIECE" ? l.reference : null} pieces={[...l.piecesComprises, ...l.piecesDescriptif]} quantiteLigne={l.quantite} />
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{l.quantite}</TableCell>
                     <TableCell className="text-right tabular-nums">

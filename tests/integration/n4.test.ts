@@ -131,15 +131,16 @@ describe("OR terminé → facture brouillon → émission", () => {
     expect(await db.facture.count({ where: { id: factureId } })).toBe(0);
   });
 
-  it("le PDF porte immatriculation, kilométrage, référence des pièces et temps × taux horaire", async () => {
+  it("le PDF porte immatriculation, kilométrage, référence des pièces (colonne Réf.) et temps × taux horaire", async () => {
     const { factureId } = await orTermine([{ ...ligne(b.p1.id, 1, 50), designation: "Plaquettes avant" }, MO]);
     const r = await pdfFacture(factureId);
     const doc = await PDFDocument.load(r!.pdf);
     expect(doc.getTitle()).toBe("Facture (brouillon) attribué à l'émission");
     const texte = textePdf(r!.pdf);
-    for (const m of ["Immatriculation : AB-123-CD", "Kilométrage : 81 250 km", "Pièce réf. P1", "temps facturé 1,5 h au taux horaire de 60,00 EUR HT", "1,5 h", "Document de travail"]) {
+    for (const m of ["Immatriculation : AB-123-CD", "Kilométrage : 81 250 km", "\nP1\n", "\n1,5 h\n", "60,00 \x80/h", "Document de travail"]) {
       expect(texte, m).toContain(m);
     }
+    expect(texte).toContain("R\xC9F.".split("").join("\n"));
   });
 });
 

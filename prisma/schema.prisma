@@ -375,6 +375,8 @@ model OrdreReparation {
   userId       String?
   statut       StatutOrdre @default(EN_ATTENTE_SIGNATURE)
   signatureUrl String?
+  /// Signature du client (PNG), enregistrée en base. Null : ancienne signature du stockage de fichiers.
+  signatureData Bytes?
   signeLe      DateTime?
   /// Kilométrage relevé par l'atelier en terminant l'OR (repris sur la facture).
   kilometrage  Int?
@@ -411,6 +413,9 @@ model PhotoOR {
   ordreId   String
   userId    String
   url       String
+  /// Image (JPEG réduite sur la tablette, PNG ou WebP), enregistrée en base. Null : ancienne photo du stockage de fichiers.
+  data      Bytes?
+  mime      String?
   createdAt DateTime @default(now())
 
   ordre OrdreReparation @relation(fields: [ordreId], references: [id], onDelete: Cascade)

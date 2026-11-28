@@ -1,6 +1,8 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { lireComposition, libelleComposition } from "@/lib/composition";
+import { lireComposition, sansReference } from "@/lib/composition";
+
+export { sansReference };
 import type { PdfDocData, PdfLigne } from "@/lib/pdf/document";
 import { fromCents, montantsLigne, prixUnitaireTTC, toCents } from "@/lib/money";
 import { tauxRemiseLigne } from "@/lib/remise";
@@ -51,8 +53,8 @@ export type AffichageRemise = "LIGNE" | "TOTAL" | "MASQUER";
 
 /**
  * Lignes de devis / facture avec les mentions obligatoires de la réparation automobile :
- * désignation précise et référence des pièces, temps facturé et taux horaire de la main d'œuvre,
- * pièces comprises dans les forfaits.
+ * désignation précise et référence des pièces (colonne « Réf. »), temps facturé et taux horaire de la main d'œuvre
+ * (colonnes Qté « h » et PU « €/h »), pièces comprises dans les forfaits (sous-lignes « inclus dans le forfait »).
  * Remise professionnelle selon `affichage` : « LIGNE » prix catalogue et taux sous la ligne ; « TOTAL » ligne au prix
  * catalogue, la remise étant déduite dans les totaux (voir `remiseProTotal`) ; « MASQUER » prix net sans mention.
  */
@@ -66,26 +68,27 @@ export async function lignesPdf(lignes: LigneSource[], affichage: AffichageRemis
     const calcul = { quantite, prixUnitaireHT: pu, prixUnitaireTTC: l.prixUnitaireTTC != null ? Number(l.prixUnitaireTTC) : null, tvaRate: Number(l.tvaRate) };
     const cat = l.prixCatalogueHT != null ? Number(l.prixCatalogueHT) : null;
     const taux = tauxRemiseLigne({ prixUnitaireHT: pu, prixCatalogueHT: cat });
+    // Colonne « Réf. » : référence de la pièce du stock (une seule fois, retirée de la désignation si elle y figure).
+    const reference = l.type === "PIECE" && l.pieceId ? refs.get(l.pieceId) : undefined;
+    const designation = reference ? sansReference(l.designation, reference) : l.designation;
     const detail: string[] = l.description?.trim() ? [l.description.trim()] : [];
-    if (l.type === "PIECE") {
-      const ref = l.pieceId ? refs.get(l.pieceId) : undefined;
-      if (ref && !l.designation.toUpperCase().includes(ref.toUpperCase())) detail.push(`Pièce réf. ${ref}`);
-      if (taux > 0 && affichage === "LIGNE" && !sansPrix) detail.push(`Prix catalogue ${eur(cat!)} EUR HT, remise professionnelle ${nb(taux)} %`);
-    }
-    if (l.type === "MAIN_OEUVRE") detail.push(sansPrix ? `Main d'oeuvre : ${nb(quantite)} h` : `Main d'oeuvre : temps facturé ${nb(quantite)} h au taux horaire de ${eur(pu)} EUR HT`);
-    if (l.type === "FORFAIT") {
-      if (!sansPrix) detail.push("Prestation au prix forfaitaire");
-      const pieces = libelleComposition(lireComposition(l.composition), quantite);
-      if (pieces) detail.push(pieces);
-    }
+    if (l.type === "PIECE" && taux > 0 && affichage === "LIGNE" && !sansPrix) detail.push(`Prix catalogue ${eur(cat!)} EUR HT, remise professionnelle ${nb(taux)} %`);
+    // Pièces comprises (forfait du tarif ou rattachées depuis le descriptif) : une sous-ligne chacune, sans prix.
+    const sousLignes = lireComposition(l.composition).map((p) => ({
+      designation: p.nom,
+      reference: p.reference,
+      quantite: p.quantite * quantite,
+      mention: l.type === "FORFAIT" ? "inclus dans le forfait" : "inclus dans la prestation",
+    }));
+    const commun = { designation, reference, detail: detail.length ? detail : undefined, sousLignes: sousLignes.length ? sousLignes : undefined };
     if (taux > 0 && affichage === "TOTAL") {
       // Ligne au prix catalogue : la remise apparaît dans les totaux.
       const brut = { quantite, prixUnitaireHT: cat!, prixUnitaireTTC: null, tvaRate: Number(l.tvaRate) };
       const m = montantsLigne(brut);
-      return { designation: l.designation, quantite, prixUnitaireHT: cat!, tvaRate: Number(l.tvaRate), totalHT: m.totalHT, prixUnitaireTTC: prixUnitaireTTC(brut), totalTTC: m.totalTTC, detail: detail.length ? detail : undefined };
+      return { ...commun, quantite, prixUnitaireHT: cat!, tvaRate: Number(l.tvaRate), totalHT: m.totalHT, prixUnitaireTTC: prixUnitaireTTC(brut), totalTTC: m.totalTTC };
     }
     return {
-      designation: l.designation,
+      ...commun,
       quantite,
       unite: l.type === "MAIN_OEUVRE" ? "h" : undefined,
       prixUnitaireHT: pu,
@@ -93,7 +96,6 @@ export async function lignesPdf(lignes: LigneSource[], affichage: AffichageRemis
       totalHT: Number(l.totalHT),
       prixUnitaireTTC: prixUnitaireTTC(calcul),
       totalTTC: montantsLigne(calcul).totalTTC,
-      detail: detail.length ? detail : undefined,
     };
   });
 }

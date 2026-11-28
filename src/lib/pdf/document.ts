@@ -12,8 +12,12 @@ export interface PdfLigne {
   totalTTC?: number;
   /** Unité de la quantité (ex. « h » pour la main d'œuvre : le prix unitaire devient un taux horaire). */
   unite?: string;
-  /** Mentions discrètes sous la désignation (référence, temps et taux horaire, pièces d'un forfait, remise…). */
+  /** Mentions discrètes sous la désignation (descriptif, remise…). */
   detail?: string | string[];
+  /** Référence de la pièce du stock (colonne « Réf. »). */
+  reference?: string;
+  /** Pièces comprises (forfait, pièces rattachées) : une sous-ligne chacune, sans prix. */
+  sousLignes?: { designation: string; reference: string; quantite: number; mention: string }[];
 }
 
 export interface PdfDocData {
@@ -49,6 +53,11 @@ export interface PdfDocData {
   signature?: { mention: string; nom: string; le: Date | null; image: Uint8Array | null };
   /** Grand texte en travers de chaque page (ex. « BROUILLON » sur une facture non émise). */
   filigrane?: string;
+  /**
+   * OR à remplir à la main : zones vides après les travaux prévus (kilométrage, travaux réalisés, pièces utilisées,
+   * observations, signatures du technicien et du client).
+   */
+  aRemplir?: { mention: string };
 }
 
 /** Prix TTC d'un montant HT, arrondi au centime. */
@@ -111,7 +120,8 @@ export async function genererPdf(d: PdfDocData): Promise<Uint8Array> {
   };
   const wrap = (t: string, f: PDFFont, size: number, max: number): string[] => {
     const out: string[] = [];
-    for (const para of safe(t).split(/\n/)) {
+    // Découpe en paragraphes AVANT la normalisation Latin-1 (sinon chaque retour à la ligne devient « ? »).
+    for (const para of t.split(/\r?\n/).map(safe)) {
       let cur = "";
       for (const w of para.split(/\s+/)) {
         const test = cur ? `${cur} ${w}` : w;
@@ -172,10 +182,33 @@ export async function genererPdf(d: PdfDocData): Promise<Uint8Array> {
 
   // ================= Tableau des lignes =================
   const ttcCols = !!d.prixTTC && !d.sansPrix;
-  const cols = ttcCols ? { qte: M + 262, pu: M + 326, tva: M + 364, puTTC: M + 432, tot: W - M } : { qte: M + 300, pu: M + 375, tva: M + 420, puTTC: 0, tot: W - M };
-  const largeurDes = d.sansPrix ? 400 : ttcCols ? 205 : 245;
+  // Colonnes : Désignation | Réf. | Qté | PU HT | TVA | (PU TTC) | Total.
+  const cols = d.sansPrix
+    ? { ref: M + 318, qte: 0, pu: 0, tva: 0, puTTC: 0, tot: W - M }
+    : ttcCols
+      ? { ref: M + 152, qte: M + 262, pu: M + 324, tva: M + 360, puTTC: M + 432, tot: W - M }
+      : { ref: M + 182, qte: M + 300, pu: M + 375, tva: M + 420, puTTC: 0, tot: W - M };
+  const largeurDes = cols.ref - M - 8;
+  const largeurRef = d.sansPrix ? 120 : ttcCols ? 72 : 82;
+  const italique = await pdf.embedFont(StandardFonts.HelveticaOblique);
+  const mono = await pdf.embedFont(StandardFonts.Courier);
+  /** Référence coupée en morceaux qui tiennent dans la colonne. */
+  const refs = (r: string, size: number) => {
+    const s = safe(r);
+    const out: string[] = [];
+    let cur = "";
+    for (const c of s) {
+      if (mono.widthOfTextAtSize(cur + c, size) > largeurRef) {
+        out.push(cur);
+        cur = c;
+      } else cur += c;
+    }
+    if (cur) out.push(cur);
+    return out;
+  };
   const entete = () => {
     libelle(page, "Désignation", M, y - 6);
+    libelle(page, "Réf.", cols.ref, y - 6);
     const h = { size: 7, f: bold, color: GRIS };
     if (d.sansPrix) {
       text(page, "QUANTITÉ", 0, y - 6, { ...h, right: cols.tot });
@@ -194,7 +227,11 @@ export async function genererPdf(d: PdfDocData): Promise<Uint8Array> {
   for (const l of d.lignes) {
     const des = wrap(l.designation, bold, 9, largeurDes);
     const details = (Array.isArray(l.detail) ? l.detail : l.detail ? [l.detail] : []).flatMap((t) => wrap(t, font, 7.5, largeurDes));
-    const h = 8 + des.length * 11 + details.length * 9.5 + 6;
+    const ref = l.reference ? refs(l.reference, 8.5) : [];
+    const sous = (l.sousLignes ?? []).map((s) => ({ ...s, des: wrap(s.designation, font, 8, largeurDes - 10), ref: refs(s.reference, 8) }));
+    const hPrincipale = 8 + Math.max(des.length * 11 + details.length * 9.5, ref.length * 10) + 6;
+    const hSous = sous.reduce((n, s) => n + Math.max(s.des.length, s.ref.length) * 10 + 2, 0);
+    const h = hPrincipale + (sous.length ? hSous + 9 : 0);
     if (y - h < 190) {
       page = pdf.addPage([W, H]);
       y = H - M;
@@ -203,6 +240,7 @@ export async function genererPdf(d: PdfDocData): Promise<Uint8Array> {
     const yt = y - 12;
     des.forEach((t, k) => text(page, t, M, yt - k * 11, { size: 9, f: bold }));
     details.forEach((t, k) => text(page, t, M, yt - des.length * 11 - k * 9.5, { size: 7.5, color: GRIS }));
+    ref.forEach((t, k) => page.drawText(t, { x: cols.ref, y: yt - k * 10, size: 8.5, font: mono, color: NOIR }));
     const qte = `${nombre(l.quantite)}${l.unite ? ` ${l.unite}` : ""}`;
     if (d.sansPrix) {
       text(page, qte, 0, yt, { right: cols.tot, f: bold });
@@ -212,6 +250,20 @@ export async function genererPdf(d: PdfDocData): Promise<Uint8Array> {
       text(page, `${nombre(l.tvaRate)} %`, 0, yt, { right: cols.tva, color: GRIS });
       if (ttcCols) text(page, eur(l.prixUnitaireTTC ?? ttc(l.prixUnitaireHT, l.tvaRate)), 0, yt, { right: cols.puTTC });
       text(page, eur(ttcCols ? (l.totalTTC ?? ttc(l.totalHT, l.tvaRate)) : l.totalHT), 0, yt, { right: cols.tot, f: bold });
+    }
+    // Sous-lignes des pièces comprises : nom, référence, quantité, « inclus dans le forfait » à la place du prix.
+    let ys = y - hPrincipale - 2;
+    if (sous.length) page.drawLine({ start: { x: M + 10, y: ys + 3 }, end: { x: W - M, y: ys + 3 }, thickness: 0.3, color: FILET });
+    for (const s of sous) {
+      const yl = ys - 9;
+      s.des.forEach((t, k) => text(page, t, M + 10, yl - k * 10, { size: 8, color: GRIS }));
+      s.ref.forEach((t, k) => page.drawText(t, { x: cols.ref, y: yl - k * 10, size: 8, font: mono, color: GRIS }));
+      if (d.sansPrix) text(page, nombre(s.quantite), 0, yl, { size: 8, right: cols.tot, color: GRIS });
+      else {
+        text(page, nombre(s.quantite), 0, yl, { size: 8, right: cols.qte, color: GRIS });
+        text(page, s.mention, 0, yl, { size: 7.5, f: italique, right: cols.tot, color: GRIS_CLAIR });
+      }
+      ys -= Math.max(s.des.length, s.ref.length) * 10 + 2;
     }
     y -= h;
     page.drawLine({ start: { x: M, y: y + 2 }, end: { x: W - M, y: y + 2 }, thickness: 0.4, color: FILET });
@@ -298,6 +350,82 @@ export async function genererPdf(d: PdfDocData): Promise<Uint8Array> {
       }
       y -= 2;
     }
+  }
+
+  // ================= OR à remplir à la main =================
+  if (d.aRemplir) {
+    const nouvellePageSi = (besoin: number) => {
+      if (y - besoin < 46) {
+        page = pdf.addPage([W, H]);
+        y = H - M;
+      }
+    };
+    const ligneVide = (x1: number, x2: number, yy: number) => page.drawLine({ start: { x: x1, y: yy }, end: { x: x2, y: yy }, thickness: 0.5, color: GRIS_CLAIR, dashArray: [1.5, 2] });
+    // Kilométrage et dates
+    nouvellePageSi(50);
+    y -= 10;
+    libelle(page, "Relevé à l'atelier", M, y);
+    y -= 22;
+    text(page, "Kilométrage :", M, y, { size: 9 });
+    ligneVide(M + 62, M + 170, y - 2);
+    text(page, "km", M + 174, y, { size: 9 });
+    text(page, "Début :", M + 210, y, { size: 9 });
+    text(page, "____ / ____ / ________", M + 245, y, { size: 9, color: GRIS_CLAIR });
+    text(page, "Fin :", M + 370, y, { size: 9 });
+    text(page, "____ / ____ / ________", M + 393, y, { size: 9, color: GRIS_CLAIR });
+    y -= 22;
+    // Travaux réalisés / observations
+    const zoneLignes = (titre: string, n: number) => {
+      nouvellePageSi(30 + n * 18);
+      y -= 6;
+      libelle(page, titre, M, y);
+      y -= 8;
+      for (let i = 0; i < n; i++) {
+        y -= 18;
+        ligneVide(M, W - M, y);
+      }
+      y -= 14;
+    };
+    zoneLignes("Travaux réalisés", 4);
+    // Pièces utilisées : tableau vide
+    const rangs = 6;
+    nouvellePageSi(40 + rangs * 18);
+    y -= 6;
+    libelle(page, "Pièces utilisées", M, y);
+    y -= 10;
+    const xRef = M;
+    const xDes = M + 110;
+    const xQte = W - M - 50;
+    text(page, "RÉF.", xRef, y - 8, { size: 7, f: bold, color: GRIS });
+    text(page, "DÉSIGNATION", xDes, y - 8, { size: 7, f: bold, color: GRIS });
+    text(page, "QTÉ", 0, y - 8, { size: 7, f: bold, color: GRIS, right: W - M });
+    y -= 12;
+    page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.8, color: NOIR });
+    for (let i = 0; i < rangs; i++) {
+      y -= 18;
+      page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.4, color: FILET });
+    }
+    for (const x of [xDes - 6, xQte]) page.drawLine({ start: { x, y }, end: { x, y: y + rangs * 18 }, thickness: 0.4, color: FILET });
+    y -= 14;
+    zoneLignes("Observations", 2);
+    // Signatures : technicien et client
+    const mention = wrap(d.aRemplir.mention, font, 8, (W - 2 * M) / 2 - 12);
+    const hCadre = 70;
+    nouvellePageSi(40 + mention.length * 10 + hCadre);
+    y -= 10;
+    const lc = (W - 2 * M) / 2;
+    libelle(page, "Technicien", M, y);
+    libelle(page, "Client : bon pour accord", M + lc + 6, y);
+    y -= 14;
+    text(page, "Nom :", M, y, { size: 8.5 });
+    ligneVide(M + 28, M + lc - 12, y - 2);
+    mention.forEach((l, i) => text(page, l, M + lc + 6, y - i * 10, { size: 8, color: GRIS }));
+    y -= Math.max(14, mention.length * 10 + 4);
+    page.drawRectangle({ x: M, y: y - hCadre, width: lc - 12, height: hCadre, borderColor: FILET, borderWidth: 0.8 });
+    page.drawRectangle({ x: M + lc + 6, y: y - hCadre, width: lc - 6, height: hCadre, borderColor: FILET, borderWidth: 0.8 });
+    text(page, "Signature", M + 8, y - 12, { size: 7, color: GRIS_CLAIR });
+    text(page, "Date et signature", M + lc + 14, y - 12, { size: 7, color: GRIS_CLAIR });
+    y -= hCadre + 10;
   }
 
   // ================= Bon pour accord (signature du client) =================

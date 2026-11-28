@@ -120,7 +120,8 @@ describe("Paramètres › Facturation", () => {
 
     it("par ligne : prix catalogue et taux sous la pièce", async () => {
       const t = await pdfAvec(await devisRemise(), "LIGNE");
-      expect(t).toContain("remise professionnelle 10 %");
+      // Texte sur deux lignes dans la colonne Désignation : on recolle les morceaux.
+      expect(t.replace(/\n/g, " ")).toContain("remise professionnelle 10 %");
       expect(t).not.toContain("Remise PRO");
     });
 

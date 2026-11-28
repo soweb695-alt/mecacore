@@ -25,3 +25,37 @@ export function libelleComposition(pieces: PieceComprise[], quantiteLigne = 1): 
   if (pieces.length === 0) return undefined;
   return `Pièces comprises : ${pieces.map((p) => `${p.nom} (réf. ${p.reference}) × ${p.quantite * quantiteLigne}`).join(", ")}`;
 }
+
+/** Désignation sans la référence entre parenthèses (« Plaquettes (PLQ-1) » → « Plaquettes ») : elle a sa colonne. */
+export function sansReference(designation: string, reference: string): string {
+  const suffixe = ` (${reference})`;
+  return designation.toUpperCase().endsWith(suffixe.toUpperCase()) ? designation.slice(0, -suffixe.length).trim() || designation : designation;
+}
+
+export interface PieceAMonter {
+  reference: string | null;
+  nom: string;
+  quantite: number;
+}
+
+/**
+ * Pièces de chaque prestation d'un devis, pour l'atelier. Une prestation = ligne « Forfait » ou « Main d'œuvre » (les
+ * tâches de l'OR, dans le même ordre). Ses pièces : celles comprises dans la ligne (forfait, pièces rattachées), puis
+ * les lignes « Pièce » placées juste en dessous dans le devis, jusqu'à la prestation suivante. Les pièces placées avant
+ * toute prestation sont renvoyées à part (`seules`).
+ */
+export function piecesParPrestation(
+  lignes: { type: string; designation: string; quantite: number; composition?: unknown; reference?: string | null }[],
+): { seules: PieceAMonter[]; prestations: { designation: string; pieces: PieceAMonter[] }[] } {
+  const seules: PieceAMonter[] = [];
+  const prestations: { designation: string; pieces: PieceAMonter[] }[] = [];
+  for (const l of lignes) {
+    if (l.type === "FORFAIT" || l.type === "MAIN_OEUVRE") {
+      prestations.push({ designation: l.designation, pieces: lireComposition(l.composition).map((p) => ({ reference: p.reference, nom: p.nom, quantite: p.quantite * l.quantite })) });
+    } else if (l.type === "PIECE") {
+      const p = { reference: l.reference ?? null, nom: l.reference ? sansReference(l.designation, l.reference) : l.designation, quantite: l.quantite };
+      (prestations.at(-1)?.pieces ?? seules).push(p);
+    }
+  }
+  return { seules, prestations };
+}

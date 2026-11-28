@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, CheckCircle2, Circle, Loader2, PenLine, Play } from "lucide-react";
+import { Camera, CheckCircle2, Circle, Loader2, Package, PenLine } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +14,10 @@ import { api } from "@/lib/client-api";
 interface Props {
   ordreId: string;
   statut: "EN_ATTENTE_SIGNATURE" | "SIGNE" | "EN_COURS" | "A_TRAITER_MAGASIN" | "FACTURE";
-  taches: { id: string; designation: string; dureeHeures: number; terminee: boolean }[];
+  /** Tâches (prestations du devis) avec les pièces à monter : celles du forfait, puis les lignes « Pièce » placées sous la prestation dans le devis. */
+  taches: { id: string; designation: string; dureeHeures: number; terminee: boolean; pieces: PieceATravailler[] }[];
+  /** Pièces placées avant toute prestation dans le devis. */
+  piecesSeules?: PieceATravailler[];
   photos: { id: string; url: string }[];
   signature: boolean;
   /** Kilométrage connu (devis ou véhicule) : pré-rempli à la fin des travaux. */
@@ -24,7 +27,49 @@ interface Props {
   peutModifier: boolean;
 }
 
-export function OrdreTablette({ ordreId, statut, taches, photos, signature, kilometrage, ficheValidee, peutModifier }: Props) {
+export interface PieceATravailler {
+  reference: string | null;
+  nom: string;
+  quantite: number;
+}
+
+/** Pièces d'une prestation : référence (bien visible pour le magasin et l'atelier), nom, quantité. */
+function ListePieces({ pieces }: { pieces: PieceATravailler[] }) {
+  return (
+    <ul aria-label="Pièces" className="mt-1 space-y-1">
+      {pieces.map((p, i) => (
+        <li key={i} className="flex items-center gap-2 text-sm">
+          <Package className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          {p.reference && <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs text-primary">{p.reference}</span>}
+          <span className="flex-1">{p.nom}</span>
+          <span className="font-medium tabular-nums">× {p.quantite.toLocaleString("fr-FR")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Réduit la photo sur la tablette avant l'envoi (1600 px maximum, JPEG ~80 %) : quelques centaines de Ko au lieu de
+ * plusieurs Mo, et les photos iPhone (HEIC) deviennent du JPEG. Si le navigateur ne sait pas la lire, elle part telle quelle.
+ */
+async function reduirePhoto(f: File): Promise<Blob> {
+  try {
+    const img = await createImageBitmap(f);
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * k);
+    canvas.height = Math.round(img.height * k);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    img.close();
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.8));
+    return blob && blob.size > 0 ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : f;
+  } catch {
+    return f;
+  }
+}
+
+export function OrdreTablette({ ordreId, statut, taches, piecesSeules = [], photos, signature, kilometrage, ficheValidee, peutModifier }: Props) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [signOuvert, setSignOuvert] = useState(false);
@@ -68,7 +113,7 @@ export function OrdreTablette({ ordreId, statut, taches, photos, signature, kilo
   async function envoyerPhoto(f: File | undefined) {
     if (!f) return;
     const fd = new FormData();
-    fd.append("photo", f);
+    fd.append("photo", await reduirePhoto(f));
     await action(async () => {
       const res = await fetch(`/api/ordres-reparation/${ordreId}/photos`, { method: "POST", body: fd, credentials: "same-origin" });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? "Envoi impossible.");
@@ -79,15 +124,9 @@ export function OrdreTablette({ ordreId, statut, taches, photos, signature, kilo
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        {peutModifier && statut === "SIGNE" && (
-          <Button size="lg" className="h-auto min-h-16 text-base" disabled={pending} onClick={() => action(() => api(`/api/ordres-reparation/${ordreId}/demarrer`, "POST"), "Travaux démarrés")}>
-            <Play aria-hidden />
-            Démarrer les travaux
-          </Button>
-        )}
         {peutModifier && (
           <>
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" capture="environment" className="sr-only" aria-label="Ajouter une photo" onChange={(e) => envoyerPhoto(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Ajouter une photo" onChange={(e) => envoyerPhoto(e.target.files?.[0])} />
             <Button size="lg" variant="outline" className="h-auto min-h-16 text-base" disabled={pending} onClick={() => fileRef.current?.click()}>
               <Camera aria-hidden />
               Ajouter une photo
@@ -108,21 +147,33 @@ export function OrdreTablette({ ordreId, statut, taches, photos, signature, kilo
       {signature && <p className="text-sm text-success">Ordre signé par le client.</p>}
 
       <div>
-        <h2 className="mb-2 text-sm font-semibold">Tâches</h2>
+        <h2 className="mb-2 text-sm font-semibold">Travaux et pièces</h2>
+        {piecesSeules.length > 0 && (
+          <div className="mb-2 rounded-xl border bg-card p-4">
+            <p className="text-sm font-medium">Pièces à prévoir</p>
+            <ListePieces pieces={piecesSeules} />
+          </div>
+        )}
         {taches.length === 0 && <p className="text-sm text-muted-foreground">Aucune tâche sur cet ordre.</p>}
         {taches.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            disabled={!peutModifier || pending || termine}
-            onClick={() => action(() => api(`/api/ordres-reparation/${ordreId}/taches/${t.id}`, "PATCH", { terminee: !t.terminee }))}
-            className="mb-2 flex w-full items-center gap-3.5 rounded-xl border bg-card p-4 text-left text-base transition-colors hover:bg-muted/50 disabled:cursor-default disabled:hover:bg-card"
-            aria-pressed={t.terminee}
-          >
-            {t.terminee ? <CheckCircle2 className="size-6 text-success" aria-hidden /> : <Circle className="size-6 text-muted-foreground" aria-hidden />}
-            <span className={t.terminee ? "flex-1 text-muted-foreground line-through" : "flex-1"}>{t.designation}</span>
-            {t.dureeHeures > 0 && <span className="text-sm text-muted-foreground">{t.dureeHeures} h</span>}
-          </button>
+          <div key={t.id} className="mb-2 rounded-xl border bg-card">
+            <button
+              type="button"
+              disabled={!peutModifier || pending || termine}
+              onClick={() => action(() => api(`/api/ordres-reparation/${ordreId}/taches/${t.id}`, "PATCH", { terminee: !t.terminee }))}
+              className="flex w-full items-center gap-3.5 rounded-xl p-4 text-left text-base transition-colors hover:bg-muted/50 disabled:cursor-default disabled:hover:bg-transparent"
+              aria-pressed={t.terminee}
+            >
+              {t.terminee ? <CheckCircle2 className="size-6 text-success" aria-hidden /> : <Circle className="size-6 text-muted-foreground" aria-hidden />}
+              <span className={t.terminee ? "flex-1 text-muted-foreground line-through" : "flex-1"}>{t.designation}</span>
+              {t.dureeHeures > 0 && <span className="text-sm text-muted-foreground">{t.dureeHeures} h</span>}
+            </button>
+            {t.pieces.length > 0 && (
+              <div className="-mt-2 px-4 pb-3 pl-[3.6rem]">
+                <ListePieces pieces={t.pieces} />
+              </div>
+            )}
+          </div>
         ))}
       </div>
 

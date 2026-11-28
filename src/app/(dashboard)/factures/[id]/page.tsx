@@ -14,7 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db } from "@/lib/db";
 import { dateFR, eur, nomClient } from "@/lib/format";
-import { lireComposition, libelleComposition } from "@/lib/composition";
+import { RefsLecture } from "@/components/devis/refs-lecture";
+import { lireComposition, sansReference } from "@/lib/composition";
 import { round2 } from "@/lib/money";
 import { can, canSeeMargins } from "@/lib/permissions";
 import { rafraichirStatuts } from "@/lib/services/factures";
@@ -34,6 +35,9 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
     include: { client: true, lignes: { orderBy: { position: "asc" } }, paiements: { orderBy: { datePaiement: "asc" } }, devis: { select: { id: true, numero: true, ordre: { select: { id: true, numero: true } } } }, bonsLivraison: { select: { id: true, numero: true }, orderBy: { numero: "asc" } } },
   });
   if (!f) notFound();
+  // Référence des pièces du stock (colonne « Réf. ») : la ligne de facture garde seulement l'identifiant de la pièce.
+  const refsPieces = new Map((await db.piece.findMany({ where: { id: { in: f.lignes.flatMap((l) => (l.pieceId ? [l.pieceId] : [])) } }, select: { id: true, reference: true } })).map((p) => [p.id, p.reference]));
+  const refPiece = (l: { pieceId: string | null }) => (l.pieceId ? (refsPieces.get(l.pieceId) ?? null) : null);
 
   // Brouillon (fin d'OR, ou facture enregistrée en brouillon) : lignes modifiables, aperçu PDF, puis émission (numéro attribué à ce moment).
   if (f.statut === "BROUILLON") {
@@ -95,7 +99,8 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
               lignes: f.lignes.map((l) => ({
                 id: l.id,
                 type: l.type,
-                designation: l.designation,
+                designation: refPiece(l) ? sansReference(l.designation, refPiece(l)!) : l.designation,
+                reference: refPiece(l),
                 description: l.description ?? "",
                 quantite: String(Number(l.quantite)),
                 prixUnitaireHT: String(Number(l.prixUnitaireHT)),
@@ -104,7 +109,9 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
                 pieceId: l.pieceId,
                 stock: l.pieceId ? (stock.get(l.pieceId) ?? null) : null,
                 prixCatalogueHT: l.prixCatalogueHT !== null ? Number(l.prixCatalogueHT) : null,
-                composition: libelleComposition(lireComposition(l.composition).filter((p) => !p.descriptif)),
+                piecesTarif: lireComposition(l.composition)
+                  .filter((p) => !p.descriptif)
+                  .map((p) => ({ reference: p.reference, nom: p.nom, quantite: p.quantite })),
                 piecesDescriptif: lireComposition(l.composition)
                   .filter((p) => p.descriptif)
                   .map((p) => ({ pieceId: p.pieceId, reference: p.reference, nom: p.nom, quantite: p.quantite })),
@@ -192,6 +199,7 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
               <TableHeader>
                 <TableRow>
                   <TableHead>Désignation</TableHead>
+                  <TableHead>Réf.</TableHead>
                   <TableHead className="text-right">Qté</TableHead>
                   <TableHead className="text-right">PU HT</TableHead>
                   <TableHead className="text-right">TVA</TableHead>
@@ -203,14 +211,16 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
                 {f.lignes.map((l) => (
                   <TableRow key={l.id}>
                     <TableCell>
-                      {l.designation}
+                      {refPiece(l) ? sansReference(l.designation, refPiece(l)!) : l.designation}
                       {l.description && <div className="whitespace-pre-line text-xs text-muted-foreground">{l.description}</div>}
-                      {lireComposition(l.composition).length > 0 && <div className="text-xs text-muted-foreground">{libelleComposition(lireComposition(l.composition), Number(l.quantite))}</div>}
                       {l.prixCatalogueHT !== null && tauxRemiseLigne({ prixUnitaireHT: Number(l.prixUnitaireHT), prixCatalogueHT: Number(l.prixCatalogueHT) }) > 0 && (
                         <div className="text-xs text-success">
                           Catalogue {eur(l.prixCatalogueHT.toString())} · remise pro {tauxRemiseLigne({ prixUnitaireHT: Number(l.prixUnitaireHT), prixCatalogueHT: Number(l.prixCatalogueHT) })} %
                         </div>
                       )}
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <RefsLecture reference={l.type === "PIECE" ? refPiece(l) : null} pieces={lireComposition(l.composition)} quantiteLigne={Number(l.quantite)} />
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{Number(l.quantite)}</TableCell>
                     <TableCell className="text-right tabular-nums">{eur(l.prixUnitaireHT.toString())}</TableCell>
