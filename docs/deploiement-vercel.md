@@ -190,7 +190,7 @@ npm run prod:migrate
 5. **Compte Super Admin** : `npm run prod:super-admin -- votre@email.fr` (mot de passe affiché une fois). Connexion : `https://votre-site/super-admin/login`. La page doit indiquer « Cloisonnement PostgreSQL (RLS) : actif ».
 6. **Stripe** (plus tard) : variables `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` dans Vercel. Aucun paiement n'est activé tant que le paiement n'est pas développé.
 
-Un nouveau garage s'inscrit sur `https://votre-site/inscription` (lien « Créer mon garage » sous la connexion).
+Il n'y a pas d'inscription libre : un nouveau garage s'inscrit avec un **lien personnel** envoyé depuis la page Super Admin (« Envoyer un lien d'inscription », valable 7 jours, une seule fois). Le lien part par e-mail via Brevo (`BREVO_API_KEY` et `BREVO_SENDER_EMAIL`, expéditeur affiché « MecaCore ») et s'affiche aussi pour être copié (SMS, WhatsApp…). L'adresse du lien est construite avec `APP_URL` (sinon `NEXTAUTH_URL`).
 
 ## 5. Vérification finale
 

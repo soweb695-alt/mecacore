@@ -29,6 +29,8 @@ import { PUT as rdvPut } from "@/app/api/rendez-vous/[id]/route";
 import { POST as inscription } from "@/app/api/public/inscription/route";
 import { GET as saListe, POST as saCreer } from "@/app/api/super-admin/garages/route";
 import { DELETE as saSupprimer, PATCH as saModifier } from "@/app/api/super-admin/garages/[id]/route";
+import { GET as invListe, POST as invCreer } from "@/app/api/super-admin/invitations/route";
+import { DELETE as invAnnuler, POST as invRenvoyer } from "@/app/api/super-admin/invitations/[id]/route";
 import { creerDevis, validerDevis } from "@/lib/services/devis";
 import { creerFactureDepuisDevis } from "@/lib/services/factures";
 import { creerGarage as inscrireGarage } from "@/lib/services/garages";
@@ -180,11 +182,33 @@ describe("isolation des données entre garages", () => {
   });
 });
 
-describe("inscription d'un garage", () => {
-  it("crée le garage avec ses réglages par défaut (sans tarifs, clients ni stock) et son administrateur", async () => {
-    const r = await inscription(req("/api/public/inscription", "POST", { ...INSCRIPTION, nomGarage: "Garage C", adminEmail: "admin@garage-c.fr" }, { "x-forwarded-for": "10.0.0.1" }));
+const { adminEmail: _e, ...FORMULAIRE } = INSCRIPTION; // le formulaire du lien ne contient pas l'e-mail de connexion
+void _e;
+const SA = { id: "sa", email: "sa@plateforme.fr" };
+/** Le Super Admin crée un lien ; renvoie l'identifiant et le jeton du lien. */
+async function lien(email: string, nomGarage: string) {
+  superAdmin = SA;
+  const r = await invCreer(req("/api/super-admin/invitations", "POST", { email, nomGarage }), ctx());
+  superAdmin = null;
+  const d = (await json(r)).data as { id: string; lien: string; email: string };
+  return { status: r.status, id: d?.id, jeton: d ? new URL(d.lien).searchParams.get("jeton")! : "", envoi: d?.email };
+}
+const inscrire = (body: unknown, ip = "10.0.0.1") => inscription(req("/api/public/inscription", "POST", body, { "x-forwarded-for": ip }));
+
+describe("inscription d'un garage (lien d'inscription)", () => {
+  it("sans lien valide : refusée", async () => {
+    expect((await inscrire({ ...FORMULAIRE, jeton: "faux-jeton-inexistant" })).status).toBe(410);
+    expect((await inscrire({ ...INSCRIPTION, nomGarage: "Sans lien" })).status).toBe(400);
+    expect(await sansCloisonnement(() => db.garage.count({ where: { nom: "Sans lien" } }))).toBe(0);
+  });
+
+  it("crée le garage avec l'e-mail de l'invitation, ses réglages par défaut (sans tarifs, clients ni stock) ; le lien ne sert qu'une fois", async () => {
+    const l = await lien("Admin@Garage-C.fr", "Garage C");
+    expect(l.status).toBe(200);
+    expect(l.envoi).toBe("non_configure"); // Brevo non configuré dans les tests : lien à copier
+    const r = await inscrire({ ...FORMULAIRE, nomGarage: "Garage C corrigé", jeton: l.jeton, adminEmail: "pirate@x.fr" });
     expect(r.status).toBe(200);
-    const c = await sansCloisonnement(() => db.garage.findFirstOrThrow({ where: { nom: "Garage C" } }));
+    const c = await sansCloisonnement(() => db.garage.findFirstOrThrow({ where: { nom: "Garage C corrigé" } }));
     expect(c).toMatchObject({ statut: "ACTIF", abonnement: "ESSAI", inscriptionPublique: true });
     await avecGarage(c.id, async () => {
       expect(await db.user.findMany({ select: { email: true, role: true } })).toEqual([{ email: "admin@garage-c.fr", role: "ADMIN" }]);
@@ -194,23 +218,55 @@ describe("inscription d'un garage", () => {
       expect(await db.tarif.count()).toBe(0);
       expect(await db.client.count()).toBe(0);
       expect(await db.piece.count()).toBe(0);
-      expect(await db.parametreGarage.findFirstOrThrow()).toMatchObject({ nomGarage: "Garage C", siret: "12345678901234" });
+      expect(await db.parametreGarage.findFirstOrThrow()).toMatchObject({ nomGarage: "Garage C corrigé", siret: "12345678901234" });
     });
+    // Deuxième utilisation du même lien : refusée
+    expect((await inscrire({ ...FORMULAIRE, nomGarage: "Garage C bis", jeton: l.jeton }, "10.0.0.9")).status).toBe(410);
+    expect(await sansCloisonnement(() => db.invitationGarage.findUniqueOrThrow({ where: { id: l.id } }))).toMatchObject({ garageId: c.id });
   });
 
-  it("refuse un e-mail déjà utilisé (1 e-mail = 1 garage) et limite les inscriptions par poste", async () => {
-    const r = await inscription(req("/api/public/inscription", "POST", { ...INSCRIPTION, nomGarage: "Doublon" }, { "x-forwarded-for": "10.0.0.2" }));
-    expect(r.status).toBe(409);
-    expect(await sansCloisonnement(() => db.garage.count({ where: { nom: "Doublon" } }))).toBe(0);
+  it("lien expiré, annulé ou renvoyé (l'ancien ne marche plus) ; un échec de création rend le lien réutilisable", async () => {
+    const expire = await lien("e@g.fr", "Expiré");
+    await sansCloisonnement(() => db.invitationGarage.update({ where: { id: expire.id }, data: { expireLe: new Date(Date.now() - 1000) } }));
+    expect((await inscrire({ ...FORMULAIRE, jeton: expire.jeton }, "10.0.1.1")).status).toBe(410);
+
+    const annule = await lien("a@g.fr", "Annulé");
+    superAdmin = SA;
+    expect((await invAnnuler(req(`/api/super-admin/invitations/${annule.id}`, "DELETE"), ctx({ id: annule.id }))).status).toBe(200);
+    superAdmin = null;
+    expect((await inscrire({ ...FORMULAIRE, jeton: annule.jeton }, "10.0.1.2")).status).toBe(410);
+
+    const ancien = await lien("r@g.fr", "Renvoyé");
+    superAdmin = SA;
+    const renvoi = (await json(await invRenvoyer(req(`/api/super-admin/invitations/${ancien.id}`, "POST"), ctx({ id: ancien.id })))).data as { lien: string };
+    const liste = (await json(await invListe(req("/api/super-admin/invitations"), ctx()))).data as { email: string; etat: string }[];
+    superAdmin = null;
+    expect(Object.fromEntries(liste.map((i) => [i.email, i.etat]))).toEqual({ "e@g.fr": "EXPIRE", "a@g.fr": "ANNULE", "r@g.fr": "EN_ATTENTE" });
+    expect((await inscrire({ ...FORMULAIRE, jeton: ancien.jeton }, "10.0.1.3")).status).toBe(410);
+    const nouveau = new URL(renvoi.lien).searchParams.get("jeton")!;
+    // E-mail pris entre-temps par un autre compte : échec, le lien reste utilisable
+    const autre = await lien("pris@g.fr", "Pris");
+    await avecGarage(GARAGE_TEST, () => db.user.create({ data: { email: "pris@g.fr", passwordHash: "x", firstName: "P", lastName: "P", role: "SECRETARIAT" } }));
+    expect((await inscrire({ ...FORMULAIRE, jeton: autre.jeton }, "10.0.1.4")).status).toBe(409);
+    expect(await sansCloisonnement(() => db.invitationGarage.findUniqueOrThrow({ where: { id: autre.id } }))).toMatchObject({ utiliseLe: null });
+    expect((await inscrire({ ...FORMULAIRE, nomGarage: "Renvoyé", jeton: nouveau }, "10.0.1.5")).status).toBe(200);
+  });
+
+  it("refuse un lien pour un e-mail déjà utilisé ou déjà en attente ; limite les tentatives par poste", async () => {
+    expect((await lien("admin@garage-b.fr", "Doublon")).status).toBe(409);
+    expect((await lien("x@g.fr", "Garage X")).status).toBe(200);
+    expect((await lien("x@g.fr", "Garage X")).status).toBe(409);
     const statuts: number[] = [];
-    for (let i = 0; i < 4; i++) statuts.push((await inscription(req("/api/public/inscription", "POST", { ...INSCRIPTION, nomGarage: `G${i}`, adminEmail: `x${i}@g.fr` }, { "x-forwarded-for": "10.0.0.3" }))).status);
-    expect(statuts).toEqual([200, 200, 200, 429]);
+    for (let i = 0; i < 4; i++) statuts.push((await inscrire({ ...FORMULAIRE, jeton: `jeton-invalide-${i}` }, "10.0.0.3")).status);
+    expect(statuts).toEqual([410, 410, 410, 429]);
   });
 });
 
 describe("Super Admin", () => {
   it("réservé au compte Super Admin : un administrateur de garage est refusé", async () => {
     expect((await saListe(req("/api/super-admin/garages"), ctx())).status).toBe(403);
+    expect((await invCreer(req("/api/super-admin/invitations", "POST", { email: "z@z.fr", nomGarage: "Z" }), ctx())).status).toBe(403);
+    expect((await invListe(req("/api/super-admin/invitations"), ctx())).status).toBe(403);
     expect((await saModifier(req(`/api/super-admin/garages/${garageB}`, "PATCH", { statut: "SUSPENDU" }), ctx({ id: garageB }))).status).toBe(403);
   });
 

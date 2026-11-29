@@ -1048,7 +1048,7 @@ model Garage {
   /// Préparation Stripe (aucun paiement pour l'instant).
   stripeCustomerId     String?          @unique
   stripeSubscriptionId String?          @unique
-  /// Inscription par le formulaire public (sinon : créé par le Super Admin).
+  /// Inscrit par le garagiste lui-même avec un lien d'inscription (sinon : créé par le Super Admin).
   inscriptionPublique  Boolean          @default(false)
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
@@ -1106,4 +1106,22 @@ model SuperAdmin {
   email        String   @unique
   passwordHash String
   createdAt    DateTime @default(now())
+}
+
+/// Lien d'inscription envoyé par le Super Admin (valable 7 jours, une seule fois). Table de la plateforme (sans garage).
+/// Seule l'empreinte SHA-256 du jeton est conservée : le lien complet n'est visible qu'au moment de l'envoi.
+model InvitationGarage {
+  id         String    @id @default(cuid())
+  email      String
+  nomGarage  String
+  jetonHash  String    @unique
+  expireLe   DateTime
+  envoyeLe   DateTime  @default(now())
+  utiliseLe  DateTime?
+  annuleLe   DateTime?
+  /// Garage créé avec ce lien.
+  garageId   String?
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
 }

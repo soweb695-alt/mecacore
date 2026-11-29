@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Download, LogOut, Plus, RotateCcw, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import { Ban, Copy, Download, LogOut, Mail, Plus, RotateCcw, Send, ShieldAlert, ShieldCheck, Trash2, X } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -15,15 +15,20 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/client-api";
 import type { GarageListe } from "@/lib/services/garages";
+import type { InvitationEnvoyee, InvitationListe } from "@/lib/services/invitations";
 import { cn } from "@/lib/utils";
 
 const ABONNEMENTS = { ESSAI: "Essai", ACTIF: "Actif", SUSPENDU: "Suspendu" } as const;
 const dateFR = (iso: string) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeZone: "Europe/Paris" }).format(new Date(iso));
 
-/** Page Super Admin : liste des garages, création, accès, abonnement, export et suppression. */
-export function GaragesSuperAdmin({ email, garages, protectionBase, stripeManquant }: { email: string; garages: GarageListe[]; protectionBase: boolean; stripeManquant: string[] }) {
+const ETATS_LIEN = { EN_ATTENTE: ["En attente", "info"], UTILISE: ["Utilisé", "ok"], EXPIRE: ["Expiré", "warn"], ANNULE: ["Annulé", "neutral"] } as const;
+
+/** Page Super Admin : liens d'inscription, liste des garages, création, accès, abonnement, export et suppression. */
+export function GaragesSuperAdmin({ email, garages, invitations, protectionBase, stripeManquant }: { email: string; garages: GarageListe[]; invitations: InvitationListe[]; protectionBase: boolean; stripeManquant: string[] }) {
   const router = useRouter();
   const [creation, setCreation] = useState(false);
+  const [invitation, setInvitation] = useState(false);
+  const [lienEnvoye, setLienEnvoye] = useState<(InvitationEnvoyee & { destinataire: string }) | null>(null);
   const [abonnement, setAbonnement] = useState<GarageListe | null>(null);
   const [suppression, setSuppression] = useState<GarageListe | null>(null);
   const [pending, setPending] = useState(false);
@@ -50,8 +55,12 @@ export function GaragesSuperAdmin({ email, garages, protectionBase, stripeManqua
           <h1 className="text-2xl font-semibold">Super Admin · Garages</h1>
           <p className="text-sm text-muted-foreground">Connecté : {email}. Vous voyez les garages inscrits, jamais leurs clients, devis ou factures.</p>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setCreation(true)}>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setInvitation(true)}>
+            <Send aria-hidden />
+            Envoyer un lien d&apos;inscription
+          </Button>
+          <Button variant="outline" onClick={() => setCreation(true)}>
             <Plus aria-hidden />
             Nouveau garage
           </Button>
@@ -102,7 +111,7 @@ export function GaragesSuperAdmin({ email, garages, protectionBase, stripeManqua
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">
                     {dateFR(g.createdAt)}
-                    <div className="text-xs text-muted-foreground">{g.inscriptionPublique ? "formulaire public" : "Super Admin / historique"}</div>
+                    <div className="text-xs text-muted-foreground">{g.inscriptionPublique ? "lien d'inscription" : "Super Admin / historique"}</div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{g.utilisateurs}</TableCell>
                   <TableCell className="text-right tabular-nums">{g.factures}</TableCell>
@@ -143,6 +152,93 @@ export function GaragesSuperAdmin({ email, garages, protectionBase, stripeManqua
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            Liens d&apos;inscription <span className="text-sm font-normal text-muted-foreground">(valables 7 jours, une seule fois)</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          {invitations.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Aucun lien envoyé.</p>
+          ) : (
+            <Table aria-label="Liens d'inscription">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Garage</TableHead>
+                  <TableHead>Envoyé le</TableHead>
+                  <TableHead>Expire le</TableHead>
+                  <TableHead>État</TableHead>
+                  <TableHead className="sr-only">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {invitations.map((i) => (
+                  <TableRow key={i.id}>
+                    <TableCell>
+                      <div className="font-medium">{i.nomGarage}</div>
+                      <div className="text-xs text-muted-foreground">{i.email}</div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-sm">{dateFR(i.envoyeLe)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-sm">{i.etat === "UTILISE" ? "—" : dateFR(i.expireLe)}</TableCell>
+                    <TableCell>
+                      <StatusBadge tone={ETATS_LIEN[i.etat][1]}>{ETATS_LIEN[i.etat][0]}</StatusBadge>
+                    </TableCell>
+                    <TableCell>
+                      {i.etat !== "UTILISE" && (
+                        <div className="flex justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={async () => {
+                              setPending(true);
+                              try {
+                                const r = await api<InvitationEnvoyee>(`/api/super-admin/invitations/${i.id}`, "POST");
+                                setLienEnvoye({ ...r, destinataire: i.email });
+                                router.refresh();
+                              } catch (e) {
+                                toast.error(e instanceof Error ? e.message : "Une erreur est survenue.");
+                              } finally {
+                                setPending(false);
+                              }
+                            }}
+                          >
+                            <Mail aria-hidden />
+                            Renvoyer
+                          </Button>
+                          {i.etat === "EN_ATTENTE" && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={pending}
+                              onClick={() => window.confirm(`Annuler le lien envoyé à ${i.email} ? Il ne fonctionnera plus.`) && action(() => api(`/api/super-admin/invitations/${i.id}`, "DELETE"), "Lien annulé")}
+                            >
+                              <X aria-hidden />
+                              Annuler
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <NouvelleInvitation
+        ouvert={invitation}
+        onClose={() => setInvitation(false)}
+        onEnvoye={(r) => {
+          setInvitation(false);
+          setLienEnvoye(r);
+          router.refresh();
+        }}
+      />
+      {lienEnvoye && <LienEnvoye r={lienEnvoye} onClose={() => setLienEnvoye(null)} />}
       <NouveauGarage ouvert={creation} onClose={() => setCreation(false)} onCree={() => router.refresh()} />
       {abonnement && <Abonnement g={abonnement} onClose={() => setAbonnement(null)} enregistrer={(v) => action(() => api(`/api/super-admin/garages/${abonnement.id}`, "PATCH", v), "Abonnement enregistré")} />}
       {suppression && (
@@ -153,6 +249,105 @@ export function GaragesSuperAdmin({ email, garages, protectionBase, stripeManqua
         />
       )}
     </div>
+  );
+}
+
+function NouvelleInvitation({ ouvert, onClose, onEnvoye }: { ouvert: boolean; onClose: () => void; onEnvoye: (r: InvitationEnvoyee & { destinataire: string }) => void }) {
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  return (
+    <Dialog open={ouvert} onOpenChange={(o) => !o && !pending && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Envoyer un lien d&apos;inscription</DialogTitle>
+          <DialogDescription>
+            Le garagiste reçoit un lien personnel, valable 7 jours et utilisable une seule fois. Il y saisit les informations de son garage et choisit son mot de passe ; son e-mail de connexion sera celui-ci.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          noValidate
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setErreur(null);
+            setPending(true);
+            const valeurs = Object.fromEntries(new FormData(e.currentTarget)) as { email: string; nomGarage: string };
+            try {
+              const r = await api<InvitationEnvoyee>("/api/super-admin/invitations", "POST", valeurs);
+              onEnvoye({ ...r, destinataire: valeurs.email.trim().toLowerCase() });
+            } catch (err) {
+              setErreur(err instanceof Error ? err.message : "Une erreur est survenue.");
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <Field label="E-mail du garagiste" htmlFor="inv-email">
+            <Input id="inv-email" name="email" type="email" autoComplete="off" />
+          </Field>
+          <Field label="Nom du garage (il pourra le corriger)" htmlFor="inv-nom">
+            <Input id="inv-nom" name="nomGarage" autoComplete="off" />
+          </Field>
+          {erreur && (
+            <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-destructive">
+              {erreur}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+              Annuler
+            </Button>
+            <Button type="submit" disabled={pending}>
+              <Send aria-hidden />
+              Créer et envoyer le lien
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Lien créé : état de l'e-mail et lien à copier (SMS, WhatsApp…). Il n'est affiché qu'une fois. */
+function LienEnvoye({ r, onClose }: { r: InvitationEnvoyee & { destinataire: string }; onClose: () => void }) {
+  const message = {
+    envoye: { texte: `E-mail envoyé à ${r.destinataire}.`, classe: "border-success/30 bg-success/5" },
+    non_configure: { texte: "L'envoi d'e-mails n'est pas configuré (Brevo) : aucun e-mail n'est parti. Copiez le lien ci-dessous pour l'envoyer vous-même.", classe: "border-warning/30 bg-warning-bg" },
+    echec: { texte: "L'e-mail n'a pas pu partir. Copiez le lien ci-dessous pour l'envoyer vous-même, ou utilisez « Renvoyer » plus tard.", classe: "border-destructive/40 bg-danger-bg" },
+  }[r.email];
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Lien d&apos;inscription créé</DialogTitle>
+          <DialogDescription>Valable 7 jours, une seule fois. Ce lien n&apos;est affiché qu&apos;ici : pour le revoir, utilisez « Renvoyer » (un nouveau lien remplace alors l&apos;ancien).</DialogDescription>
+        </DialogHeader>
+        <p role="status" className={cn("rounded-lg border p-3 text-sm", message.classe)}>
+          {message.texte}
+        </p>
+        <Field label="Lien à copier" htmlFor="inv-lien">
+          <Input id="inv-lien" value={r.lien} readOnly onFocus={(e) => e.currentTarget.select()} />
+        </Field>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Fermer
+          </Button>
+          <Button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(r.lien);
+                toast.success("Lien copié");
+              } catch {
+                toast.error("Copie impossible : sélectionnez le lien et copiez-le.");
+              }
+            }}
+          >
+            <Copy aria-hidden />
+            Copier le lien
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

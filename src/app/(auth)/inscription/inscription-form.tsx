@@ -9,9 +9,9 @@ import { useForm } from "react-hook-form";
 import { Field } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { inscriptionSchema, type InscriptionInput } from "@/lib/validators/garages";
+import { inscriptionInvitationSchema, type InscriptionInvitationInput } from "@/lib/validators/garages";
 
-type Champ = keyof InscriptionInput;
+type Champ = Exclude<keyof InscriptionInvitationInput, "jeton">;
 const GARAGE: [Champ, string, string?][] = [
   ["nomGarage", "Nom du garage"],
   ["adresse", "Adresse", "N°, rue, code postal, ville"],
@@ -23,28 +23,27 @@ const GARAGE: [Champ, string, string?][] = [
 const ADMIN: [Champ, string, string?][] = [
   ["adminPrenom", "Prénom"],
   ["adminNom", "Nom"],
-  ["adminEmail", "E-mail de connexion"],
   ["adminMotDePasse", "Mot de passe", "12 caractères minimum"],
 ];
 
-/** « Créer mon garage » : le garage et son administrateur, puis connexion directe (accès immédiat). */
-export function InscriptionForm() {
+/** « Créer mon garage » (lien d'inscription) : le garage et son administrateur, puis connexion directe (accès immédiat). */
+export function InscriptionForm({ jeton, email, nomGarage }: { jeton: string; email: string; nomGarage: string }) {
   const router = useRouter();
   const [erreur, setErreur] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm({ resolver: zodResolver(inscriptionSchema) });
+  } = useForm({ resolver: zodResolver(inscriptionInvitationSchema), defaultValues: { jeton, nomGarage } });
 
-  async function onSubmit(values: InscriptionInput) {
+  async function onSubmit(values: InscriptionInvitationInput) {
     setErreur(null);
     const res = await fetch("/api/public/inscription", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
     if (!res.ok) {
       setErreur((await res.json().catch(() => null))?.error?.message ?? "L'inscription n'a pas abouti. Réessayez.");
       return;
     }
-    const connexion = await signIn("credentials", { email: values.adminEmail, password: values.adminMotDePasse, redirect: false });
+    const connexion = await signIn("credentials", { email, password: values.adminMotDePasse, redirect: false });
     if (connexion?.ok && !connexion.error) {
       router.replace("/dashboard");
       router.refresh();
@@ -57,8 +56,8 @@ export function InscriptionForm() {
     <Field key={nom} label={label} htmlFor={nom} error={errors[nom]?.message} hint={aide}>
       <Input
         id={nom}
-        type={nom === "adminMotDePasse" ? "password" : nom.toLowerCase().includes("email") ? "email" : "text"}
-        autoComplete={nom === "adminMotDePasse" ? "new-password" : nom === "adminEmail" ? "username" : "off"}
+        type={nom === "adminMotDePasse" ? "password" : nom === "email" ? "email" : "text"}
+        autoComplete={nom === "adminMotDePasse" ? "new-password" : "off"}
         aria-invalid={!!errors[nom]}
         {...register(nom)}
       />
@@ -74,6 +73,9 @@ export function InscriptionForm() {
       <fieldset className="space-y-3">
         <legend className="mb-1 text-sm font-semibold">Votre compte administrateur</legend>
         <div className="grid gap-3 sm:grid-cols-2">{ADMIN.slice(0, 2).map(champ)}</div>
+        <Field label="E-mail de connexion" htmlFor="adminEmail" hint="Celui auquel votre lien d'inscription a été envoyé.">
+          <Input id="adminEmail" type="email" value={email} readOnly autoComplete="username" className="bg-muted" />
+        </Field>
         {ADMIN.slice(2).map(champ)}
       </fieldset>
       {erreur && (

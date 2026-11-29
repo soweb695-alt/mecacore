@@ -3,17 +3,17 @@ import { ZodError } from "zod";
 import { lireJson } from "@/lib/body";
 import { ApiError } from "@/lib/errors";
 import { clientIp, enregistrerEchec, estBloque } from "@/lib/rate-limit";
-import { creerGarage } from "@/lib/services/garages";
-import { inscriptionSchema } from "@/lib/validators/garages";
+import { inscrireAvecInvitation } from "@/lib/services/invitations";
+import { inscriptionInvitationSchema } from "@/lib/validators/garages";
 
-/** Inscriptions par IP : 3 par fenêtre de 15 minutes (formulaire public). */
+/** Tentatives par IP : 3 par fenêtre de 15 minutes. */
 const MAX_INSCRIPTIONS = 3;
 
 const erreur = (status: number, code: string, message: string) => NextResponse.json({ error: { code, message } }, { status });
 
 /**
- * « Créer mon garage » : formulaire public (sans connexion). Crée le garage et son administrateur, accès immédiat.
- * Le garage ne peut pas être supprimé par son inscrit (seul le Super Admin le peut).
+ * « Créer mon garage » avec un lien d'inscription envoyé par le Super Admin (sans lien valide : refusé).
+ * Crée le garage et son administrateur (e-mail de l'invitation), accès immédiat. Seul le Super Admin peut supprimer un garage.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -22,9 +22,9 @@ export async function POST(req: NextRequest) {
     await enregistrerEchec(cle);
     const brut = await lireJson(req, 10_000);
     if (brut === null) return erreur(400, "JSON_INVALIDE", "Formulaire invalide");
-    const input = inscriptionSchema.parse(brut);
-    await creerGarage(input, { inscriptionPublique: true });
-    return NextResponse.json({ data: { ok: true } });
+    const input = inscriptionInvitationSchema.parse(brut);
+    const { email } = await inscrireAvecInvitation(input);
+    return NextResponse.json({ data: { ok: true, email } });
   } catch (e) {
     if (e instanceof ApiError) return erreur(e.status, e.code, e.message);
     if (e instanceof ZodError) return erreur(400, "VALIDATION", e.issues[0]?.message ?? "Formulaire invalide");

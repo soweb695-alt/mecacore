@@ -10,7 +10,7 @@ Ouvrez l'adresse de l'application, saisissez votre e-mail et votre mot de passe.
 Sur tablette : ouvrez l'application dans le navigateur puis « Ajouter à l'écran d'accueil » pour l'installer comme une application.
 
 
-**Créer un garage** : lien **Créer mon garage** sous le formulaire de connexion. Renseignez le garage (nom, adresse, téléphone, e-mail, SIRET, n° de TVA) et votre compte administrateur : l'espace est prêt tout de suite, avec les réglages de départ (catégories de pièces, fiche de contrôle, rappels de rendez-vous) mais sans tarifs, clients ni stock. Chaque garage ne voit que ses propres données. Une adresse e-mail ne peut appartenir qu'à un seul garage.
+**Créer un garage** : avec le **lien d'inscription personnel** reçu par e-mail (ou par message), valable 7 jours et utilisable une seule fois. Votre e-mail de connexion est celui auquel le lien a été envoyé. Renseignez le garage (nom, adresse, téléphone, e-mail, SIRET, n° de TVA) et votre compte administrateur : l'espace est prêt tout de suite, avec les réglages de départ (catégories de pièces, fiche de contrôle, rappels de rendez-vous) mais sans tarifs, clients ni stock. Chaque garage ne voit que ses propres données. Une adresse e-mail ne peut appartenir qu'à un seul garage. Lien expiré ou perdu : demandez-en un nouveau.
 ## Magasin et administrateur
 
 ### Clients et véhicules

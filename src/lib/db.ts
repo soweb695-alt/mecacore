@@ -16,7 +16,7 @@ import { contexteCourant, executerDansContexte, type ContexteGarage } from "@/li
  */
 
 /** Tables sans garage : la plateforme elle-même. */
-const MODELES_PLATEFORME = new Set(["Garage", "SuperAdmin", "TentativeConnexion"]);
+const MODELES_PLATEFORME = new Set(["Garage", "SuperAdmin", "InvitationGarage", "TentativeConnexion"]);
 const AVEC_FILTRE = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy", "update", "updateMany", "updateManyAndReturn", "delete", "deleteMany"]);
 // « upsert » n'est pas filtré ici : Prisma ne pourrait plus utiliser INSERT … ON CONFLICT (atomique, compteurs
 // concurrents). La Row-Level Security le cloisonne de toute façon.

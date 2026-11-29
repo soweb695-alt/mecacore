@@ -708,19 +708,42 @@ test("21. devis : descriptif d'une ligne de tarif, modifiable et conservé", asy
   await page.getByRole("dialog").getByRole("button", { name: "Annuler" }).click();
 });
 
-test("22. multi-garages : inscription d'un garage, données séparées, Super Admin (suspension, suppression)", async ({ page }) => {
-  // Inscription publique : accès immédiat, garage vide (aucune donnée du Garage E2E).
+test("22. multi-garages : lien d'inscription, données séparées, Super Admin (suspension, suppression)", async ({ page }) => {
+  // Sans lien : pas d'inscription possible.
   await page.goto("/login");
-  await page.getByRole("link", { name: "Créer mon garage" }).click();
-  await expect(page).toHaveURL(/\/inscription$/);
-  await page.getByLabel("Nom du garage").fill("Garage Testeur");
+  await expect(page.getByRole("link", { name: "Créer mon garage" })).toHaveCount(0);
+  await page.goto("/inscription");
+  await expect(page.getByText(/se fait avec le lien personnel/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créer mon garage" })).toHaveCount(0);
+
+  // Le Super Admin crée un lien d'inscription (Brevo non configuré ici : lien à copier).
+  await page.goto("/super-admin/login");
+  await page.getByLabel("Adresse e-mail").fill(E2E.superAdmin.email);
+  await page.getByLabel("Mot de passe").fill(E2E.superAdmin.password);
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await page.getByRole("button", { name: "Envoyer un lien d'inscription" }).click();
+  const inv = page.getByRole("dialog");
+  await inv.getByLabel("E-mail du garagiste").fill("tess@testeur.fr");
+  await inv.getByLabel(/Nom du garage/).fill("Garage Testeur");
+  await inv.getByRole("button", { name: "Créer et envoyer le lien" }).click();
+  await expect(page.getByText(/aucun e-mail n'est parti/)).toBeVisible();
+  const lien = await page.getByLabel("Lien à copier").inputValue();
+  expect(lien).toMatch(/\/inscription\?jeton=/);
+  await page.getByRole("button", { name: "Fermer" }).click();
+  await expect(page.getByRole("row", { name: /tess@testeur\.fr/ }).getByText("En attente")).toBeVisible();
+  await page.getByRole("button", { name: "Déconnexion" }).click();
+  await expect(page).toHaveURL(/\/super-admin\/login/);
+
+  // Inscription avec le lien : nom pré-rempli, e-mail imposé, accès immédiat, garage vide.
+  await page.goto(lien);
+  await expect(page.getByLabel("Nom du garage")).toHaveValue("Garage Testeur");
+  await expect(page.getByLabel("E-mail de connexion")).toHaveValue("tess@testeur.fr");
   await page.getByLabel("Adresse").fill("5 avenue du Test, 13000 Marseille");
   await page.getByLabel("Téléphone").fill("04 91 00 00 00");
   await page.getByLabel("E-mail du garage").fill("contact@testeur.fr");
   await page.getByLabel("SIRET").fill("123 456 789 01234");
   await page.getByLabel("Prénom").fill("Tess");
   await page.getByLabel("Nom", { exact: true }).fill("Teur");
-  await page.getByLabel("E-mail de connexion").fill("tess@testeur.fr");
   await page.getByLabel("Mot de passe").fill("Testeur-passw0rd-123");
   await page.getByRole("button", { name: "Créer mon garage" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -742,7 +765,8 @@ test("22. multi-garages : inscription d'un garage, données séparées, Super Ad
   await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByRole("heading", { name: "Super Admin · Garages" })).toBeVisible();
   await expect(page.getByText(/Cloisonnement PostgreSQL \(RLS\)/)).toBeVisible();
-  const ligne = page.getByRole("row", { name: /Garage Testeur/ });
+  await expect(page.getByRole("table", { name: "Liens d'inscription" }).getByRole("row", { name: /tess@testeur\.fr/ }).getByText("Utilisé")).toBeVisible();
+  const ligne = page.getByRole("table", { name: "Garages" }).getByRole("row", { name: /Garage Testeur/ });
   await expect(ligne.getByText("tess@testeur.fr")).toBeVisible();
   page.once("dialog", (d) => d.accept());
   await ligne.getByRole("button", { name: "Suspendre" }).click();
@@ -773,6 +797,6 @@ test("22. multi-garages : inscription d'un garage, données séparées, Super Ad
   await d.getByLabel(/Tapez le nom du garage/).fill("Garage Testeur");
   await d.getByRole("button", { name: "Supprimer définitivement" }).click();
   await expect(page.getByText("« Garage Testeur » supprimé")).toBeVisible();
-  await expect(page.getByRole("row", { name: /Garage Testeur/ })).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Garages" }).getByRole("row", { name: /Garage Testeur/ })).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Garage E2E/ })).toBeVisible();
 });
