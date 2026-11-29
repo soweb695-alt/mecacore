@@ -13,6 +13,7 @@ import { fusionnerCompositions, piecesDuDescriptif, quantitesParPiece } from "@/
 import { lireComposition, type PieceComprise } from "@/lib/composition";
 import { verifierReapprovisionnement } from "@/lib/services/reappro";
 import type { LigneInput } from "@/lib/validators/devis";
+import { garageCourant } from "@/lib/tenant";
 
 export interface OptionsFacture {
   /** Remise globale. `undefined` : reprendre celle du (des) devis ; `null` : aucune remise. */
@@ -458,7 +459,7 @@ export async function enregistrerPaiement(factureId: string, p: PaiementInput) {
     if (f.statut === "ANNULEE") throw new ApiError(409, "Cette facture est annulée", "STATUT_INVALIDE");
     if (f.statut === "BROUILLON") throw new ApiError(409, "Émettez la facture avant d'enregistrer un paiement", "STATUT_INVALIDE");
     // Modes de paiement acceptés (Paramètres › Facturation).
-    const params = await tx.parametreGarage.findUnique({ where: { id: 1 }, select: { modesPaiement: true } });
+    const params = await tx.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { modesPaiement: true } });
     if (params && !params.modesPaiement.includes(p.mode)) throw new ApiError(400, "Ce mode de paiement n'est pas accepté (Paramètres › Facturation)", "MODE_NON_ACCEPTE");
 
     const total = Number(f.totalTTC);
@@ -518,7 +519,7 @@ export async function envoyerRapportImpayes(now = new Date()) {
     orderBy: { dateEcheance: "asc" },
     include: { client: { select: { type: true, firstName: true, lastName: true, companyName: true } } },
   });
-  const params = await db.parametreGarage.findUnique({ where: { id: 1 } });
+  const params = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() } });
   const destinataires = await db.user.findMany({ where: { isActive: true, role: { in: ["ADMIN", "SECRETARIAT"] } }, select: { email: true } });
   const semaine = `${now.getUTCFullYear()}-S${Math.ceil(((now.getTime() - Date.UTC(now.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7)}`;
 

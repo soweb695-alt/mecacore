@@ -2,10 +2,11 @@ import "server-only";
 import type { Tx } from "@/lib/db";
 import { ApiError } from "@/lib/errors";
 import { anneeParis, formatNumero } from "@/lib/numbering";
+import { garageCourant } from "@/lib/tenant";
 
 /** Prochain numéro de facture de l'année en cours (dernier attribué + 1). */
 export async function prochainNumeroFactureActuel(tx: Pick<Tx, "compteur">, date = new Date()): Promise<number> {
-  const c = await tx.compteur.findUnique({ where: { type_annee: { type: "FACTURE", annee: anneeParis(date) } } });
+  const c = await tx.compteur.findUnique({ where: { tenantId_type_annee: { tenantId: await garageCourant(), type: "FACTURE", annee: anneeParis(date) } } });
   return (c?.valeur ?? 0) + 1;
 }
 
@@ -15,7 +16,8 @@ export async function prochainNumeroFactureActuel(tx: Pick<Tx, "compteur">, date
  */
 export async function reglerProchainNumeroFacture(tx: Tx, prochain: number, prefixe: string, date = new Date()) {
   const annee = anneeParis(date);
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('compteur-FACTURE'))`;
+  const tenantId = await garageCourant();
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`compteur-FACTURE-${tenantId}`}))`;
   const actuel = await prochainNumeroFactureActuel(tx, date);
   if (prochain === actuel) return;
   if (prochain < actuel) {
@@ -23,5 +25,5 @@ export async function reglerProchainNumeroFacture(tx: Tx, prochain: number, pref
   }
   const numero = formatNumero(prefixe, annee, prochain);
   if (await tx.facture.count({ where: { numero } })) throw new ApiError(409, `Le numéro ${numero} est déjà utilisé par une facture.`, "NUMERO_INVALIDE");
-  await tx.compteur.upsert({ where: { type_annee: { type: "FACTURE", annee } }, create: { type: "FACTURE", annee, valeur: prochain - 1 }, update: { valeur: prochain - 1 } });
+  await tx.compteur.upsert({ where: { tenantId_type_annee: { tenantId, type: "FACTURE", annee } }, create: { tenantId, type: "FACTURE", annee, valeur: prochain - 1 }, update: { valeur: prochain - 1 } });
 }

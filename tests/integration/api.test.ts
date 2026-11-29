@@ -29,12 +29,12 @@ import { GET as tarifsGet, POST as tarifsPost } from "@/app/api/tarifs/route";
 import { DELETE as tarifDelete } from "@/app/api/tarifs/[id]/route";
 import { GET as vehiculesGet, POST as vehiculesPost } from "@/app/api/vehicules/route";
 import { PATCH as vehiculePatch } from "@/app/api/vehicules/[id]/route";
-import { creneau, ligne, resetDb, seedBase } from "./helpers";
+import { creneau, ligne, resetDb, seedBase , GARAGE_TEST } from "./helpers";
 
 let b: Awaited<ReturnType<typeof seedBase>>;
-const admin = (): CurrentUser => ({ id: "adm", role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
-const sec = (): CurrentUser => ({ id: b.user.id, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
-const meca = (): CurrentUser => ({ id: b.meca.id, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
+const admin = (): CurrentUser => ({ id: "adm", tenantId: GARAGE_TEST, role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
+const sec = (): CurrentUser => ({ id: b.user.id, tenantId: GARAGE_TEST, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
+const meca = (): CurrentUser => ({ id: b.meca.id, tenantId: GARAGE_TEST, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
 
 const req = (url: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) =>
   new NextRequest(`http://localhost${url}`, { method, headers: { host: "localhost", ...(body ? { "content-type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
@@ -91,10 +91,10 @@ describe("confidentialité côté API", () => {
   it("le Magasin et l'admin peuvent renseigner un prix d'achat", async () => {
     const corps = { reference: "NEW1", nom: "Nouvelle", prixAchatHT: 99, prixVenteHT: 120, stock: 1, seuilAlerte: 0, referencesCroisees: [] };
     await creerPiece(req("/api/stock", "POST", corps), ctx());
-    expect(Number((await db.piece.findUniqueOrThrow({ where: { reference: "NEW1" } })).prixAchatHT)).toBe(99);
+    expect(Number((await db.piece.findFirstOrThrow({ where: { reference: "NEW1" } })).prixAchatHT)).toBe(99);
     courant = admin();
     await creerPiece(req("/api/stock", "POST", { ...corps, reference: "NEW2" }), ctx());
-    expect(Number((await db.piece.findUniqueOrThrow({ where: { reference: "NEW2" } })).prixAchatHT)).toBe(99);
+    expect(Number((await db.piece.findFirstOrThrow({ where: { reference: "NEW2" } })).prixAchatHT)).toBe(99);
   });
 
   it("export CSV, collaborateurs et anonymisation sont réservés à l'admin", async () => {
@@ -151,8 +151,8 @@ describe("collaborateurs et rendez-vous", () => {
     const patch = (body: object) => collabPatch(req(`/api/collaborateurs/${unique.id}`, "PATCH", body), ctx({ id: unique.id }));
     const r = await patch({ firstName: "R", lastName: "T", role: "SECRETARIAT", isActive: true });
     expect((await r.json()).error.code).toBe("DERNIER_ADMIN");
-    expect((await collabRoute(req("/api/collaborateurs", "POST", { email: "n@t.fr", firstName: "N", lastName: "T", role: "MECANICIEN", password: "court" }), ctx())).status).toBe(400);
-    const ok = await collabRoute(req("/api/collaborateurs", "POST", { email: "N@T.fr", firstName: "N", lastName: "T", role: "MECANICIEN", password: "un-mot-de-passe-solide" }), ctx());
+    expect((await collabRoute(req("/api/collaborateurs", "POST", { email: "n@t.fr", firstName: "N", lastName: "T", tenantId: GARAGE_TEST, role: "MECANICIEN", password: "court" }), ctx())).status).toBe(400);
+    const ok = await collabRoute(req("/api/collaborateurs", "POST", { email: "N@T.fr", firstName: "N", lastName: "T", tenantId: GARAGE_TEST, role: "MECANICIEN", password: "un-mot-de-passe-solide" }), ctx());
     expect(ok.status).toBe(200);
     expect((await db.user.findUniqueOrThrow({ where: { email: "n@t.fr" } })).passwordHash).toMatch(/^\$2[aby]\$12\$/);
   });
@@ -191,7 +191,7 @@ describe("tâches planifiées et intégrations", () => {
 describe("couleur d'un collaborateur", () => {
   it("se règle à la création et à la modification, en #RRGGBB uniquement", async () => {
     courant = admin();
-    const corps = { email: "c@t.fr", firstName: "C", lastName: "T", role: "MECANICIEN", password: "un-mot-de-passe-solide" };
+    const corps = { email: "c@t.fr", firstName: "C", lastName: "T", tenantId: GARAGE_TEST, role: "MECANICIEN", password: "un-mot-de-passe-solide" };
     expect((await collabRoute(req("/api/collaborateurs", "POST", { ...corps, couleur: "rouge" }), ctx())).status).toBe(400);
     const ok = await collabRoute(req("/api/collaborateurs", "POST", { ...corps, couleur: "#FF8800" }), ctx());
     const { id } = (await ok.json()).data;

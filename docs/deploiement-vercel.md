@@ -181,6 +181,17 @@ npm run prod:migrate
 
 ---
 
+## 4 bis. Passage au multi-garages (une seule fois)
+
+1. **Sauvegarde** avant la mise en ligne : Neon → votre projet → **Branches** → **Create branch** (depuis `main`, nom `avant-multi-garages`). C'est une copie complète de la base, à restaurer en cas de problème.
+2. **Mise en ligne** (fusion sur `main`) : la migration `multi_garages` s'applique toute seule pendant le build Vercel. Toutes vos données deviennent le garage n°1.
+3. **Tout le monde se reconnecte** une fois (les anciennes sessions ne portent pas le garage).
+4. **Rôle de l'application** (protection PostgreSQL) : sur le poste local, `npm run prod:role-app`. La commande affiche une nouvelle `DATABASE_URL` : collez-la dans Vercel → **Settings** → **Environment Variables** → `DATABASE_URL` (Production), sans toucher à `DIRECT_URL`, puis **Redeploy**.
+5. **Compte Super Admin** : `npm run prod:super-admin -- votre@email.fr` (mot de passe affiché une fois). Connexion : `https://votre-site/super-admin/login`. La page doit indiquer « Cloisonnement PostgreSQL (RLS) : actif ».
+6. **Stripe** (plus tard) : variables `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` dans Vercel. Aucun paiement n'est activé tant que le paiement n'est pas développé.
+
+Il n'y a pas d'inscription libre : un nouveau garage s'inscrit avec un **lien personnel** envoyé depuis la page Super Admin (« Envoyer un lien d'inscription », valable 7 jours, une seule fois). Le lien part par e-mail via Brevo (`BREVO_API_KEY` et `BREVO_SENDER_EMAIL`, expéditeur affiché « MecaCore ») et s'affiche aussi pour être copié (SMS, WhatsApp…). L'adresse du lien est construite avec `APP_URL` (sinon `NEXTAUTH_URL`).
+
 ## 5. Vérification finale
 
 1. Vercel → **Deployments** : le dernier déploiement est **Ready** (pastille verte). Cliquez **Visit**.

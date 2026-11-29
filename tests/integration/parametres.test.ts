@@ -20,11 +20,11 @@ import { parametresClient } from "@/lib/parametres";
 import { pdfDevis } from "@/lib/pdf/devis";
 import { pdfFacture } from "@/lib/pdf/facture";
 import { MENTIONS_FACTURE_DEFAUT } from "@/lib/validators/parametres";
-import { creneau, ligne, resetDb, seedBase } from "./helpers";
+import { creneau, ligne, resetDb, seedBase , GARAGE_TEST } from "./helpers";
 
 let b: Awaited<ReturnType<typeof seedBase>>;
-const admin = (): CurrentUser => ({ id: b.user.id, role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
-const sec = (): CurrentUser => ({ id: b.user.id, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
+const admin = (): CurrentUser => ({ id: b.user.id, tenantId: GARAGE_TEST, role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
+const sec = (): CurrentUser => ({ id: b.user.id, tenantId: GARAGE_TEST, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
 
 const req = (url: string, method = "GET", body?: unknown) =>
   new NextRequest(`http://localhost${url}`, { method, headers: { host: "localhost", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -210,7 +210,7 @@ describe("Paramètres › Stocks & alertes", () => {
     expect((await stockPut(req("/api/parametres/stock", "PUT", { seuilAlerteDefaut: 7 }), ctx())).status).toBe(200);
     expect((await parametresClient()).seuilAlerteDefaut).toBe(7);
     await importerPieces(admin(), [["reference", "nom", "prixVenteHT"], ["IMP-1", "Bougie", "8"]], true);
-    expect((await db.piece.findUniqueOrThrow({ where: { reference: "IMP-1" } })).seuilAlerte).toBe(7);
+    expect((await db.piece.findFirstOrThrow({ where: { reference: "IMP-1" } })).seuilAlerte).toBe(7);
     expect((await stockPut(req("/api/parametres/stock", "PUT", { seuilAlerteDefaut: -1 }), ctx())).status).toBe(400);
   });
 

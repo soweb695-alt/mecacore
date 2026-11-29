@@ -5,6 +5,7 @@ import { lireFormulaire } from "@/lib/body";
 import { ApiError } from "@/lib/errors";
 import { lireLogo } from "@/lib/logo";
 import { typeImage } from "@/lib/storage";
+import { garageCourant } from "@/lib/tenant";
 
 const MAX_LOGO = 1_000_000;
 
@@ -30,16 +31,16 @@ export const POST = route({ permission: ["update", "parametre"] }, async ({ req 
   if (!type || (type.mime !== "image/png" && type.mime !== "image/jpeg")) {
     throw new ApiError(400, "Format non pris en charge : enregistrez votre logo en PNG ou JPEG", "FORMAT_INVALIDE");
   }
-  const existe = await db.parametreGarage.count({ where: { id: 1 } });
+  const existe = await db.parametreGarage.count({ where: { tenantId: await garageCourant() } });
   if (!existe) throw new ApiError(409, "Enregistrez d'abord les coordonnées du garage", "PARAMETRES_MANQUANTS");
   await db.parametreGarage.update({
-    where: { id: 1 },
+    where: { tenantId: await garageCourant() },
     data: { logoData: new Uint8Array(buf), logoMime: type.mime, logoMaj: new Date(), logoUrl: null },
   });
   return { ok: true };
 });
 
 export const DELETE = route({ permission: ["update", "parametre"] }, async () => {
-  await db.parametreGarage.update({ where: { id: 1 }, data: { logoUrl: null, logoData: null, logoMime: null, logoMaj: null } });
+  await db.parametreGarage.update({ where: { tenantId: await garageCourant() }, data: { logoUrl: null, logoData: null, logoMime: null, logoMaj: null } });
   return { ok: true };
 });

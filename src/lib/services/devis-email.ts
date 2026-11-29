@@ -5,6 +5,7 @@ import { nomClient } from "@/lib/format";
 import { emailDevis } from "@/lib/messages/templates";
 import { pdfDevis } from "@/lib/pdf/devis";
 import { envoyerEmail } from "@/lib/services/messages";
+import { garageCourant } from "@/lib/tenant";
 
 /**
  * Envoie le devis par e-mail (PDF en pièce jointe). Le devis ne passe de « Brouillon » à « Envoyé »
@@ -20,7 +21,7 @@ export async function envoyerDevisParEmail(id: string) {
 
   const doc = await pdfDevis(id);
   if (!doc) throw new ApiError(404, "Devis introuvable", "INTROUVABLE");
-  const params = await db.parametreGarage.findUnique({ where: { id: 1 } });
+  const params = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() } });
   const mail = emailDevis({ garage: params?.nomGarage ?? "Garage", numero: devis.numero, client: nomClient(devis.client), telephone: params?.telephone ?? "" });
   // Un envoi = une clé : renvoyer le devis est possible, mais jamais deux fois à la suite par accident.
   const n = (await db.messageLog.count({ where: { cle: { startsWith: `devis:${id}:` } } })) + 1;

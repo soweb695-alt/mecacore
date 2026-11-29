@@ -5,6 +5,7 @@ import { prixVentePiece } from "@/lib/money";
 import { canSeePurchasePrice, type PermissionUser } from "@/lib/permissions";
 import { analyserLignes, type LigneAnalysee, type PieceImport } from "@/lib/import-pieces";
 import { verifierReapprovisionnement } from "@/lib/services/reappro";
+import { garageCourant } from "@/lib/tenant";
 
 export type ActionImport = "creer" | "maj" | "erreur";
 
@@ -67,7 +68,7 @@ export async function importerPieces(user: PermissionUser, rows: string[][], app
 
   if (appliquer && aAppliquer.length > 0) {
     // Nouvelle pièce sans seuil dans le fichier : seuil par défaut des Paramètres › Stocks & alertes.
-    const seuilDefaut = (await db.parametreGarage.findUnique({ where: { id: 1 }, select: { seuilAlerteDefaut: true } }))?.seuilAlerteDefaut ?? 0;
+    const seuilDefaut = (await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { seuilAlerteDefaut: true } }))?.seuilAlerteDefaut ?? 0;
     await db.$transaction(
       async (tx) => {
         const touchees: string[] = [];

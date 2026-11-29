@@ -19,10 +19,15 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/crm_garage_test
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/crm_garage_test
+      # Rôle ordinaire (ni superutilisateur, ni BYPASSRLS) : les tests vérifient vraiment le cloisonnement des
+      # garages par PostgreSQL (Row-Level Security), comme en production.
+      TEST_DATABASE_URL: postgresql://crm_app:crm_app@localhost:5432/crm_garage_test
+      DATABASE_URL: postgresql://crm_app:crm_app@localhost:5432/crm_garage_test
     steps:
       - uses: actions/checkout@v4
+      - name: Rôle applicatif sans contournement de la Row-Level Security
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d crm_garage_test -c "CREATE ROLE crm_app LOGIN PASSWORD 'crm_app' NOSUPERUSER NOBYPASSRLS" -c "ALTER DATABASE crm_garage_test OWNER TO crm_app" -c "ALTER SCHEMA public OWNER TO crm_app"
       - uses: actions/setup-node@v4
         with:
           node-version: 24

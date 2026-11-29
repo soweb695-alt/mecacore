@@ -3,10 +3,11 @@ import { db } from "@/lib/db";
 import { ApiError, route } from "@/lib/api";
 import { manquesBrevo, verifierCompteBrevo } from "@/lib/integrations/brevo";
 import { envoyerEmail } from "@/lib/services/messages";
+import { garageCourant } from "@/lib/tenant";
 
 /** État de la connexion Brevo (administrateur) : configuration présente et clé API acceptée par Brevo. */
 export const GET = route({ permission: ["update", "parametre"] }, async () => {
-  const p = await db.parametreGarage.findUnique({ where: { id: 1 }, select: { expediteurEmail: true } });
+  const p = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { expediteurEmail: true } });
   const manques = manquesBrevo(p?.expediteurEmail);
   const compte = manques.includes("BREVO_API_KEY") ? null : await verifierCompteBrevo();
   return { manques, expediteur: p?.expediteurEmail?.trim() || process.env.BREVO_SENDER_EMAIL?.trim() || null, compte };
@@ -16,7 +17,7 @@ const testSchema = z.object({ destinataire: z.string().trim().toLowerCase().emai
 
 /** E-mail de test réel (administrateur), tracé dans l'historique des messages. */
 export const POST = route({ permission: ["update", "parametre"], body: testSchema }, async ({ body }) => {
-  const g = await db.parametreGarage.findUnique({ where: { id: 1 }, select: { nomGarage: true } });
+  const g = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { nomGarage: true } });
   const n = (await db.messageLog.count({ where: { cle: { startsWith: "test_email:" } } })) + 1;
   const res = await envoyerEmail({
     cle: `test_email:${n}`,

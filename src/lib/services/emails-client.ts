@@ -4,6 +4,7 @@ import { ApiError } from "@/lib/errors";
 import { nomClient } from "@/lib/format";
 import { modele, rendreModele, texteHoraires } from "@/lib/messages/modeles-email";
 import { envoyerEmail, type ResultatEnvoi } from "@/lib/services/messages";
+import { garageCourant } from "@/lib/tenant";
 
 const TZ = "Europe/Paris";
 const dateLongue = (d: Date) => new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" }).format(d);
@@ -11,7 +12,7 @@ const heure = (d: Date) => new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, hour
 
 /** Variables communes : coordonnées et horaires du garage. */
 async function variablesGarage() {
-  const g = await db.parametreGarage.findUnique({ where: { id: 1 } });
+  const g = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() } });
   return {
     g,
     vars: { garage_nom: g?.nomGarage ?? "Garage", garage_adresse: g?.adresse ?? "", garage_telephone: g?.telephone ?? "", horaires: texteHoraires(g?.horaires) },

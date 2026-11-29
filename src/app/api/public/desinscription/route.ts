@@ -4,6 +4,7 @@ import { lireJson } from "@/lib/body";
 import { db } from "@/lib/db";
 import { ApiError } from "@/lib/errors";
 import { verifierDesinscription } from "@/lib/desinscription";
+import { sansCloisonnement } from "@/lib/tenant";
 
 const body = z.object({ c: z.string().min(1).max(40), s: z.string().length(32) });
 
@@ -21,6 +22,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success || !verifierDesinscription(parsed.data.c, parsed.data.s)) {
     return NextResponse.json({ error: { code: "LIEN_INVALIDE", message: "Ce lien de désinscription n'est pas valide." } }, { status: 400 });
   }
-  await db.client.updateMany({ where: { id: parsed.data.c }, data: { marketingOptIn: false } });
+  // Lien public signé (sans session) : le client est désigné par son identifiant, quel que soit son garage.
+  await sansCloisonnement(() => db.client.updateMany({ where: { id: parsed.data.c }, data: { marketingOptIn: false } }));
   return NextResponse.json({ data: { ok: true } });
 }

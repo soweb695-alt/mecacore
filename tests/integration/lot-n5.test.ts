@@ -22,13 +22,13 @@ import { PUT as fichePut } from "@/app/api/ordres-reparation/[id]/fiche/route";
 import { POST as ficheRenvoyer } from "@/app/api/ordres-reparation/[id]/fiche/renvoyer/route";
 import { creerDevis, validerDevis } from "@/lib/services/devis";
 import { obtenirFiche } from "@/lib/services/fiche-controle";
-import { creneau, ligne, resetDb, seedBase, EXAMINANT, modeleFiche } from "./helpers";
+import { creneau, ligne, resetDb, seedBase, EXAMINANT, modeleFiche , GARAGE_TEST } from "./helpers";
 
 let b: Awaited<ReturnType<typeof seedBase>>;
 let adminId = "";
-const admin = (): CurrentUser => ({ id: adminId, role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
-const sec = (): CurrentUser => ({ id: b.user.id, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
-const meca = (): CurrentUser => ({ id: b.meca.id, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
+const admin = (): CurrentUser => ({ id: adminId, tenantId: GARAGE_TEST, role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
+const sec = (): CurrentUser => ({ id: b.user.id, tenantId: GARAGE_TEST, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
+const meca = (): CurrentUser => ({ id: b.meca.id, tenantId: GARAGE_TEST, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
 const req = (url: string, method = "GET", body?: unknown) =>
   new NextRequest(`http://localhost${url}`, { method, headers: { host: "localhost", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
 const ctx = (params: Record<string, string> = {}) => ({ params: Promise.resolve(params) });
@@ -265,7 +265,7 @@ describe("fiche de contrôle", () => {
     courant = sec();
     expect((await fichePut(req(`/api/ordres-reparation/${o.id}/fiche`, "PUT", corps), ctx({ id: o.id }))).status).toBe(403);
     const autre = await db.user.create({ data: { email: "m3@test.fr", passwordHash: "x", firstName: "Autre", lastName: "Meca", role: "MECANICIEN" } });
-    courant = { id: autre.id, role: "MECANICIEN", email: "m3@test.fr", firstName: "A", lastName: "M" };
+    courant = { id: autre.id, tenantId: GARAGE_TEST, role: "MECANICIEN", email: "m3@test.fr", firstName: "A", lastName: "M" };
     expect((await fichePut(req(`/api/ordres-reparation/${o.id}/fiche`, "PUT", corps), ctx({ id: o.id }))).status).toBe(403);
     // Un point étranger à la fiche est refusé.
     courant = meca();

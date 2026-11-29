@@ -19,12 +19,12 @@ import { POST as pointPost } from "@/app/api/points-controle/route";
 import { PATCH as pointPatch } from "@/app/api/points-controle/[id]/route";
 import { creerDevis, validerDevis } from "@/lib/services/devis";
 import { obtenirFiche } from "@/lib/services/fiche-controle";
-import { creneau, EXAMINANT, resetDb, seedBase, SIGNATURE_PNG } from "./helpers";
+import { creneau, EXAMINANT, resetDb, seedBase, SIGNATURE_PNG , GARAGE_TEST } from "./helpers";
 
 let b: Awaited<ReturnType<typeof seedBase>>;
-const admin = (): CurrentUser => ({ id: b.user.id, role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
-const sec = (): CurrentUser => ({ id: b.user.id, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
-const meca = (): CurrentUser => ({ id: b.meca.id, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
+const admin = (): CurrentUser => ({ id: b.user.id, tenantId: GARAGE_TEST, role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
+const sec = (): CurrentUser => ({ id: b.user.id, tenantId: GARAGE_TEST, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
+const meca = (): CurrentUser => ({ id: b.meca.id, tenantId: GARAGE_TEST, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
 
 const req = (url: string, method = "GET", body?: unknown) =>
   new NextRequest(`http://localhost${url}`, { method, headers: { host: "localhost", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -157,7 +157,7 @@ describe("fiche de contrôle par catégories", () => {
   it("un mécanicien d'un autre OR ne peut pas imprimer la fiche", async () => {
     const id = await ordre();
     const autre = await db.user.create({ data: { email: "m3@test.fr", passwordHash: "x", firstName: "Autre", lastName: "Meca", role: "MECANICIEN" } });
-    courant = { id: autre.id, role: "MECANICIEN", email: "m3@test.fr", firstName: "A", lastName: "M" };
+    courant = { id: autre.id, tenantId: GARAGE_TEST, role: "MECANICIEN", email: "m3@test.fr", firstName: "A", lastName: "M" };
     expect((await fichePdf(req(`/api/ordres-reparation/${id}/fiche/pdf`), ctx({ id }))).status).toBe(403);
   });
 

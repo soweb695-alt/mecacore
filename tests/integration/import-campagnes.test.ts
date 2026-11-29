@@ -18,12 +18,12 @@ import { importerPieces } from "@/lib/services/import-pieces";
 import { compterDestinataires, envoyerCampagne } from "@/lib/services/campagnes";
 import { creerDevis, validerDevis } from "@/lib/services/devis";
 import { creerFactureDepuisDevis } from "@/lib/services/factures";
-import { creneau, resetDb, seedBase } from "./helpers";
+import { creneau, resetDb, seedBase , GARAGE_TEST } from "./helpers";
 
 let b: Awaited<ReturnType<typeof seedBase>>;
-const admin = (): CurrentUser => ({ id: "adm", role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
-const magasin = (): CurrentUser => ({ id: b.user.id, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
-const atelier = (): CurrentUser => ({ id: b.meca.id, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
+const admin = (): CurrentUser => ({ id: "adm", tenantId: GARAGE_TEST, role: "ADMIN", email: "a@a.fr", firstName: "A", lastName: "A" });
+const magasin = (): CurrentUser => ({ id: b.user.id, tenantId: GARAGE_TEST, role: "SECRETARIAT", email: "s@a.fr", firstName: "S", lastName: "S" });
+const atelier = (): CurrentUser => ({ id: b.meca.id, tenantId: GARAGE_TEST, role: "MECANICIEN", email: "m@a.fr", firstName: "M", lastName: "M" });
 const ctx = (params: Record<string, string> = {}) => ({ params: Promise.resolve(params) });
 const csv = (...lignes: string[]) => analyserCsv(lignes.join("\n"));
 const ENTETE = "Référence;Désignation;Prix achat HT;Prix vente HT;Stock;Seuil d'alerte";
@@ -53,7 +53,7 @@ describe("import de pièces", () => {
     expect(p1.stock).toBe(9); // 5 + 4
     expect(Number(p1.prixVenteHT)).toBe(60);
     expect(p1.nom).toBe("Plaquettes"); // cellule vide : inchangé
-    const neuve = await db.piece.findUniqueOrThrow({ where: { reference: "NEUVE" } });
+    const neuve = await db.piece.findFirstOrThrow({ where: { reference: "NEUVE" } });
     expect(neuve).toMatchObject({ stock: 3, seuilAlerte: 2, nom: "Pièce neuve" });
     expect(Number(neuve.prixAchatHT)).toBe(10);
   });
@@ -63,8 +63,8 @@ describe("import de pièces", () => {
     expect(r).toMatchObject({ crees: 1, misAJour: 0, erreurs: 3 });
     expect(r.lignes.filter((l) => l.action === "erreur").map((l) => l.ligne)).toEqual([3, 4, 5]);
     expect(r.lignes[1].messages[0]).toMatch(/désignation/);
-    expect(await db.piece.findUnique({ where: { reference: "OK1" } })).not.toBeNull();
-    expect(await db.piece.findUnique({ where: { reference: "KO1" } })).toBeNull();
+    expect(await db.piece.findFirst({ where: { reference: "OK1" } })).not.toBeNull();
+    expect(await db.piece.findFirst({ where: { reference: "KO1" } })).toBeNull();
   });
 
   it("ignore le prix d'achat pour un rôle qui ne le voit pas, et réactive une pièce désactivée", async () => {

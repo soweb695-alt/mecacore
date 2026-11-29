@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { garageCourant } from "@/lib/tenant";
 
 const anneesAvant = (n: number, now: Date) => new Date(Date.UTC(now.getUTCFullYear() - n, now.getUTCMonth(), now.getUTCDate()));
 
@@ -10,7 +11,7 @@ const anneesAvant = (n: number, now: Date) => new Date(Date.UTC(now.getUTCFullYe
  *  - factures : conservées 10 ans (jamais supprimées ici, obligation légale).
  */
 export async function appliquerRetention(now = new Date()) {
-  const p = await db.parametreGarage.findUnique({ where: { id: 1 } });
+  const p = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() } });
   const limiteMessages = anneesAvant(p?.retentionMessagesAns ?? 3, now);
   const limiteClients = anneesAvant(p?.retentionClientsAns ?? 5, now);
 

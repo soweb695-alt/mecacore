@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getFichier, typeImage } from "@/lib/storage";
+import { garageCourant } from "@/lib/tenant";
 
 export interface LogoGarage {
   bytes: Buffer;
@@ -12,7 +13,7 @@ export interface LogoGarage {
  * Repli sur l'ancien fichier (`logoUrl`) pour un logo envoyé avant ce changement.
  */
 export async function lireLogo(): Promise<LogoGarage | null> {
-  const g = await db.parametreGarage.findUnique({ where: { id: 1 }, select: { logoData: true, logoUrl: true } });
+  const g = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { logoData: true, logoUrl: true } });
   if (!g) return null;
   const buf = g.logoData ? Buffer.from(g.logoData) : g.logoUrl ? await getFichier(g.logoUrl).catch(() => null) : null;
   if (!buf) return null;

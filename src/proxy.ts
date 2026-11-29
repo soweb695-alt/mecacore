@@ -47,8 +47,8 @@ export async function proxy(req: NextRequest) {
     return withSecurity(NextResponse.next());
   }
 
-  if (pathname === "/login") {
-    if (token) return withSecurity(NextResponse.redirect(new URL("/dashboard", req.url)));
+  if (pathname === "/login" || pathname === "/inscription" || pathname === "/super-admin/login") {
+    if (token) return withSecurity(NextResponse.redirect(new URL("/", req.url)));
     return withSecurity(NextResponse.next());
   }
 
@@ -60,7 +60,7 @@ export async function proxy(req: NextRequest) {
 
   if (pathname === "/") {
     return withSecurity(
-      NextResponse.redirect(new URL(token.role === "MECANICIEN" ? "/rendez-vous" : "/dashboard", req.url)),
+      NextResponse.redirect(new URL(token.superAdmin ? "/super-admin" : token.role === "MECANICIEN" ? "/rendez-vous" : "/dashboard", req.url)),
     );
   }
   return withSecurity(NextResponse.next());

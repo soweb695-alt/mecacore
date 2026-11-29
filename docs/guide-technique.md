@@ -25,6 +25,27 @@ tests/                       unit/, integration/ (vraie base PostgreSQL), e2e/ (
 
 Le front lit les données directement côté serveur (composants serveur) et écrit via les routes API (`fetch` depuis des formulaires `react-hook-form` + `zod`).
 
+## Multi-garages (SaaS)
+
+Chaque donnée appartient à un **garage** (table `Garage`, colonne `tenantId` sur toutes les tables de données ; numéros, références, immatriculations et compteurs uniques **par garage**). Les données d'origine forment le garage n°1 (`garage-principal`, migration `multi_garages`).
+
+**Deux protections cumulées :**
+1. **PostgreSQL (Row-Level Security, `FORCE`)** : chaque table ne laisse lire / écrire que les lignes dont `tenantId = current_setting('app.tenant_id')`, sauf `app.bypass = 'on'`. La valeur par défaut de `tenantId` est ce réglage : une nouvelle ligne appartient au garage de la requête.
+2. **Client Prisma** (`src/lib/db.ts`) : ajoute `tenantId` aux filtres de lecture / modification / suppression ; sans garage identifié, filtre impossible (aucune ligne).
+
+**Contexte garage** (`src/lib/tenant.ts`) : dans une requête web, lu dans le cookie de session signé (`tenantId` du JWT). Traitements sans session : `avecGarage(id, fn)` ou `sansCloisonnement(fn)` (connexion, inscription, Super Admin, tâches planifiées, lien de désinscription). Le réglage est posé **dans chaque transaction** (`set_config(..., true)`) : une requête isolée part dans une transaction courte, `db.$transaction(async (tx) => …)` commence par le réglage. Compatible avec le pooler Neon (PgBouncer en mode transaction). `db.$transaction([…])` (lot) est aussi pris en charge.
+
+**Règles pour le code :**
+- Ne jamais lancer une requête Prisma hors contexte en dehors d'une requête web : utiliser `avecGarage` / `sansCloisonnement` (et `await` à l'intérieur).
+- Une migration qui **modifie des données** doit commencer par `SELECT set_config('app.bypass', 'on', true);` si le rôle de migration ne contourne pas la RLS (sur Neon, `neondb_owner` la contourne).
+- Une nouvelle table de données : ajouter `tenantId` (même définition), l'index, la relation `garage`, et dans la migration `ENABLE` + `FORCE ROW LEVEL SECURITY` + la politique `isolation_garage`.
+
+**Rôle de connexion** : l'application en ligne doit utiliser un rôle **sans BYPASSRLS** (`npm run prod:role-app`, voir le guide de déploiement) ; la page Super Admin indique si la protection PostgreSQL est active. Les tests utilisent un rôle ordinaire (`crm_app`) pour vérifier la RLS ; `tests/integration/isolation-garages.test.ts` couvre Prisma, SQL brut et les routes API entre deux garages.
+
+**Super Admin** : table `SuperAdmin` (hors garages), connexion `/super-admin/login` (fournisseur NextAuth `super-admin`), page `/super-admin` : liste, création, suspension, abonnement, export puis suppression d'un garage. Compte : `npm run super-admin -- e-mail` (local) ou `npm run prod:super-admin -- e-mail`. **Inscription par lien** (pas d'inscription libre) : le Super Admin crée un lien (`InvitationGarage`, table de la plateforme, RLS « bypass » seulement ; `services/invitations.ts`) : e-mail imposé, nom du garage pré-rempli, valable 7 jours, une seule utilisation (réservation atomique, libérée si la création échoue). Seule l'empreinte SHA-256 du jeton est stockée : le lien n'est affiché qu'à la création, « Renvoyer » en crée un nouveau (l'ancien ne marche plus). `/inscription?jeton=…` → `POST /api/public/inscription` (3 tentatives par IP / 15 min). Réglages de départ dans `src/lib/garage-defauts.ts`.
+
+**Stripe** : préparé seulement (`src/lib/stripe.ts`, variables `STRIPE_*` dans `.env.example`) ; statut d'abonnement par garage géré à la main dans le Super Admin, non appliqué.
+
 ## Listes (Data Table)
 
 - `components/data-table/data-table-features.ts` : fonctionnalités TanStack Table v9 communes (`tableFeatures()` : filtrage + recherche globale sans accents, tri, sélection, pagination avec `createPaginatedRowModel()`), objet stable au niveau du module.

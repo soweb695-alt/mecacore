@@ -1,13 +1,14 @@
 import { db } from "@/lib/db";
 import { route } from "@/lib/api";
 import { communicationSchema } from "@/lib/validators/parametres";
+import { garageCourant } from "@/lib/tenant";
 
 const vide = (s: string) => (s.trim() === "" ? null : s);
 
 /** Paramètres › Communication (administrateur) : expéditeur des e-mails et modèles « Véhicule prêt » / « Rappel RDV ». */
 export const PUT = route({ permission: ["update", "parametre"], body: communicationSchema }, async ({ body }) => {
   await db.parametreGarage.update({
-    where: { id: 1 },
+    where: { tenantId: await garageCourant() },
     data: {
       expediteurNom: vide(body.expediteurNom),
       expediteurEmail: vide(body.expediteurEmail),

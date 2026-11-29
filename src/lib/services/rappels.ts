@@ -6,6 +6,7 @@ import { smsRappelRdv } from "@/lib/messages/templates";
 import { emailRappelRdvModele } from "@/lib/services/emails-client";
 import { envoyerEmail, envoyerSms, type ResultatEnvoi } from "@/lib/services/messages";
 import { ajouterJoursStr, jourParis, parisVersUtc } from "@/lib/time";
+import { garageCourant } from "@/lib/tenant";
 
 /** Rappel de rendez-vous à envoyer aujourd'hui (campagnes automatiques J-1, J-7…), en attente de validation. */
 export interface RappelAEnvoyer {
@@ -72,7 +73,7 @@ export async function envoyerRappelValide(rdvId: string, campagneId: string, now
   const cle = cleRappel(r.id, c.joursAvant, c.canal);
   if (c.canal === "SMS") {
     if (!r.client.phone) throw new ApiError(400, "Ce client n'a pas de téléphone", "TELEPHONE_MANQUANT");
-    const params = await db.parametreGarage.findUnique({ where: { id: 1 }, select: { nomGarage: true, telephone: true } });
+    const params = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { nomGarage: true, telephone: true } });
     return envoyerSms({ cle, clientId: r.clientId, template: c.template, destinataire: r.client.phone, message: smsRappelRdv({ garage: params?.nomGarage ?? "Garage", debut: r.debut, telephone: params?.telephone ?? "", joursAvant: c.joursAvant }) });
   }
   if (!r.client.email) throw new ApiError(400, "Ce client n'a pas d'adresse e-mail : ajoutez-la sur sa fiche.", "EMAIL_MANQUANT");

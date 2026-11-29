@@ -173,6 +173,8 @@ enum TypeCampagne {
 
 model User {
   id           String   @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId     String   @default(dbgenerated())
   email        String   @unique
   passwordHash String
   firstName    String
@@ -193,10 +195,16 @@ model User {
   fichesValidees FicheControle[]   @relation("FicheValidee")
   fichesTraitees FicheControle[]   @relation("FicheTraitee")
   retours        RetourPiece[]
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
 }
 
 model Client {
   id             String     @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId       String     @default(dbgenerated())
   type           TypeClient @default(PARTICULIER)
   firstName      String?
   lastName       String?
@@ -212,7 +220,7 @@ model Client {
   marketingOptIn Boolean    @default(false)
   /// Identifiant du client dans le logiciel d'origine (ex. Pennylane) : un réimport met à jour la même fiche.
   /// Conservé après anonymisation pour qu'un réimport ne recrée jamais un client effacé (droit à l'oubli).
-  refExterne     String?    @unique
+  refExterne     String?
   isActive       Boolean    @default(true)
   anonymiseLe    DateTime?
   createdAt      DateTime   @default(now())
@@ -226,17 +234,23 @@ model Client {
   bonsLivraison BonLivraison[]
   retours       RetourPiece[]
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, refExterne])
   @@index([lastName])
   @@index([companyName])
   @@index([email])
   @@index([phone])
+  @@index([tenantId])
 }
 
 model Vehicule {
   id              String    @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId        String    @default(dbgenerated())
   clientId        String?
   vin             String?
-  immatriculation String    @unique
+  immatriculation String
   marque          String
   modele          String
   annee           Int?
@@ -250,13 +264,19 @@ model Vehicule {
   devis      Devis[]
   rendezVous RendezVous[]
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, immatriculation])
   @@index([clientId])
   @@index([vin])
+  @@index([tenantId])
 }
 
 model Piece {
   id                 String    @id @default(cuid())
-  reference          String    @unique
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId           String    @default(dbgenerated())
+  reference          String
   nom                String
   marque             String?
   fournisseur        String?
@@ -284,23 +304,35 @@ model Piece {
   retours         RetourPiece[]
   image           PieceImage?
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, reference])
   @@index([nom])
   @@index([categorie])
+  @@index([tenantId])
 }
 
 /// Image d'une pièce, stockée en base (fonctionne sans S3, disque en lecture seule sur Vercel) et à part de Piece
 /// pour que les listes ne chargent jamais les octets.
 model PieceImage {
-  pieceId String @id
-  data    Bytes
-  mime    String
+  pieceId  String @id
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId String @default(dbgenerated())
+  data     Bytes
+  mime     String
 
   piece Piece @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
 }
 
 model Devis {
   id                   String      @id @default(cuid())
-  numero               String      @unique
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId             String      @default(dbgenerated())
+  numero               String
   type                 TypeDevis   @default(MECANIQUE)
   clientId             String
   vehiculeId           String?
@@ -335,13 +367,19 @@ model Devis {
   bonLivraison BonLivraison?
   rendezVous   RendezVous[]
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, numero])
   @@index([clientId])
   @@index([statut])
   @@index([dateCreation])
+  @@index([tenantId])
 }
 
 model LigneDevis {
   id              String    @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId        String    @default(dbgenerated())
   devisId         String
   type            TypeLigne
   designation     String
@@ -364,24 +402,29 @@ model LigneDevis {
   piece Piece? @relation(fields: [pieceId], references: [id], onDelete: Restrict)
   tarif Tarif? @relation(fields: [tarifId], references: [id], onDelete: SetNull)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([devisId])
   @@index([pieceId])
+  @@index([tenantId])
 }
 
 model OrdreReparation {
-  id           String      @id @default(cuid())
-  numero       String      @unique
-  devisId      String      @unique
-  userId       String?
-  statut       StatutOrdre @default(EN_ATTENTE_SIGNATURE)
-  signatureUrl String?
+  id            String      @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId      String      @default(dbgenerated())
+  numero        String
+  devisId       String      @unique
+  userId        String?
+  statut        StatutOrdre @default(EN_ATTENTE_SIGNATURE)
+  signatureUrl  String?
   /// Signature du client (PNG), enregistrée en base. Null : ancienne signature du stockage de fichiers.
   signatureData Bytes?
-  signeLe      DateTime?
+  signeLe       DateTime?
   /// Kilométrage relevé par l'atelier en terminant l'OR (repris sur la facture).
-  kilometrage  Int?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  kilometrage   Int?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
   devis     Devis          @relation(fields: [devisId], references: [id], onDelete: Restrict)
   user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -391,12 +434,18 @@ model OrdreReparation {
   fiche     FicheControle?
   retours   RetourPiece[]
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, numero])
   @@index([userId])
   @@index([statut])
+  @@index([tenantId])
 }
 
 model TacheOR {
   id          String  @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId    String  @default(dbgenerated())
   ordreId     String
   designation String
   dureeHeures Decimal @default(0) @db.Decimal(5, 2)
@@ -405,11 +454,16 @@ model TacheOR {
 
   ordre OrdreReparation @relation(fields: [ordreId], references: [id], onDelete: Cascade)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([ordreId])
+  @@index([tenantId])
 }
 
 model PhotoOR {
   id        String   @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId  String   @default(dbgenerated())
   ordreId   String
   userId    String
   url       String
@@ -421,26 +475,36 @@ model PhotoOR {
   ordre OrdreReparation @relation(fields: [ordreId], references: [id], onDelete: Cascade)
   user  User            @relation(fields: [userId], references: [id], onDelete: Restrict)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([ordreId])
+  @@index([tenantId])
 }
 
 model Pointage {
-  id      String    @id @default(cuid())
-  ordreId String
-  userId  String
-  debut   DateTime  @default(now())
-  fin     DateTime?
+  id       String    @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId String    @default(dbgenerated())
+  ordreId  String
+  userId   String
+  debut    DateTime  @default(now())
+  fin      DateTime?
 
   ordre OrdreReparation @relation(fields: [ordreId], references: [id], onDelete: Cascade)
   user  User            @relation(fields: [userId], references: [id], onDelete: Restrict)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([ordreId])
   @@index([userId, fin])
+  @@index([tenantId])
 }
 
 model BonCommande {
   id          String            @id @default(cuid())
-  numero      String            @unique
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId    String            @default(dbgenerated())
+  numero      String
   fournisseur String
   statut      StatutBonCommande @default(EN_ATTENTE)
   automatique Boolean           @default(false)
@@ -449,10 +513,17 @@ model BonCommande {
 
   lignes        LigneBonCommande[]
   bonsLivraison BonLivraison[]
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, numero])
+  @@index([tenantId])
 }
 
 model LigneBonCommande {
   id            String @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId      String @default(dbgenerated())
   bonCommandeId String
   pieceId       String
   quantite      Int
@@ -461,12 +532,17 @@ model LigneBonCommande {
   bonCommande BonCommande @relation(fields: [bonCommandeId], references: [id], onDelete: Cascade)
   piece       Piece       @relation(fields: [pieceId], references: [id], onDelete: Restrict)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([bonCommandeId])
+  @@index([tenantId])
 }
 
 model BonLivraison {
   id            String          @id @default(cuid())
-  numero        String          @unique
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId      String          @default(dbgenerated())
+  numero        String
   bonCommandeId String?
   clientId      String?
   devisId       String?         @unique
@@ -482,13 +558,19 @@ model BonLivraison {
   facture     Facture?            @relation(fields: [factureId], references: [id], onDelete: SetNull)
   lignes      LigneBonLivraison[]
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, numero])
   @@index([factureId])
   @@index([clientId])
   @@index([bonCommandeId])
+  @@index([tenantId])
 }
 
 model LigneBonLivraison {
   id             String  @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId       String  @default(dbgenerated())
   bonLivraisonId String
   pieceId        String?
   designation    String  @default("")
@@ -497,13 +579,18 @@ model LigneBonLivraison {
   bonLivraison BonLivraison @relation(fields: [bonLivraisonId], references: [id], onDelete: Cascade)
   piece        Piece?       @relation(fields: [pieceId], references: [id], onDelete: Restrict)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([bonLivraisonId])
+  @@index([tenantId])
 }
 
 model Facture {
   id                   String        @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId             String        @default(dbgenerated())
   /// Attribué à l'émission : un brouillon n'a pas de numéro (numérotation continue, sans trou).
-  numero               String?       @unique
+  numero               String?
   devisId              String?       @unique
   userId               String?
   clientId             String
@@ -541,13 +628,19 @@ model Facture {
   bonsLivraison BonLivraison[]
   relances      RelanceFacture[]
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, numero])
   @@index([clientId])
   @@index([statut])
   @@index([dateEcheance])
+  @@index([tenantId])
 }
 
 model LigneFacture {
   id              String    @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId        String    @default(dbgenerated())
   factureId       String
   type            TypeLigne
   designation     String
@@ -568,12 +661,17 @@ model LigneFacture {
 
   facture Facture @relation(fields: [factureId], references: [id], onDelete: Cascade)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([factureId])
   @@index([pieceId])
+  @@index([tenantId])
 }
 
 model Paiement {
   id           String       @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId     String       @default(dbgenerated())
   factureId    String
   montant      Decimal      @db.Decimal(10, 2)
   mode         ModePaiement
@@ -583,11 +681,16 @@ model Paiement {
 
   facture Facture @relation(fields: [factureId], references: [id], onDelete: Restrict)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([factureId])
+  @@index([tenantId])
 }
 
 model RendezVous {
   id         String    @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId   String    @default(dbgenerated())
   clientId   String
   vehiculeId String
   userId     String
@@ -603,13 +706,18 @@ model RendezVous {
   user     User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   devis    Devis?   @relation(fields: [devisId], references: [id], onDelete: SetNull)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([userId, debut, fin])
   @@index([debut])
   @@index([devisId])
+  @@index([tenantId])
 }
 
 model Tarif {
   id          String    @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId    String    @default(dbgenerated())
   type        TypeTarif
   libelle     String
   description String?
@@ -619,12 +727,17 @@ model Tarif {
   pieces      TarifPiece[]
   lignesDevis LigneDevis[]
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([type])
+  @@index([tenantId])
 }
 
 /// Pièce comprise dans un forfait : décrémentée du stock quand le forfait est utilisé dans un devis validé.
 model TarifPiece {
   id       String @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId String @default(dbgenerated())
   tarifId  String
   pieceId  String
   quantite Int    @default(1)
@@ -632,13 +745,18 @@ model TarifPiece {
   tarif Tarif @relation(fields: [tarifId], references: [id], onDelete: Cascade)
   piece Piece @relation(fields: [pieceId], references: [id], onDelete: Restrict)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@unique([tarifId, pieceId])
   @@index([pieceId])
+  @@index([tenantId])
 }
 
 /// Relance d'une facture impayée (traçabilité : date et auteur).
 model RelanceFacture {
   id        String   @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId  String   @default(dbgenerated())
   factureId String
   userId    String?
   date      DateTime @default(now())
@@ -646,11 +764,16 @@ model RelanceFacture {
   facture Facture @relation(fields: [factureId], references: [id], onDelete: Cascade)
   user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([factureId])
+  @@index([tenantId])
 }
 
 model MessageLog {
   id           String        @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId     String        @default(dbgenerated())
   clientId     String?
   canal        CanalMessage
   template     String
@@ -663,12 +786,17 @@ model MessageLog {
 
   client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([clientId])
   @@index([envoyeLe])
+  @@index([tenantId])
 }
 
 model Campagne {
   id              String       @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId        String       @default(dbgenerated())
   nom             String
   type            TypeCampagne
   template        String
@@ -685,10 +813,16 @@ model Campagne {
   nbEnvoyes       Int          @default(0)
   nbEchecs        Int          @default(0)
   createdAt       DateTime     @default(now())
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
 }
 
 model ParametreGarage {
-  id                     Int             @id @default(1)
+  id                     Int             @id @default(autoincrement())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId               String          @unique @default(dbgenerated())
   nomGarage              String
   adresse                String
   telephone              String
@@ -733,14 +867,21 @@ model ParametreGarage {
   logoData               Bytes?
   logoMime               String?
   logoMaj                DateTime?
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 }
 
 model Compteur {
-  type   String
-  annee  Int
-  valeur Int    @default(0)
+  type     String
+  annee    Int
+  valeur   Int    @default(0)
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId String @default(dbgenerated())
 
-  @@id([type, annee])
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, type, annee])
+  @@index([tenantId])
 }
 
 model TentativeConnexion {
@@ -753,16 +894,24 @@ model TentativeConnexion {
 /// Catégorie du modèle de fiche de contrôle (Paramètres › Fiche de contrôle).
 model CategorieControle {
   id          String              @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId    String              @default(dbgenerated())
   libelle     String
   typeStatuts TypeStatutsControle
   position    Int                 @default(0)
   isActive    Boolean             @default(true)
 
   points PointControle[]
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
 }
 
 model PointControle {
   id          String  @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId    String  @default(dbgenerated())
   libelle     String
   position    Int     @default(0)
   isActive    Boolean @default(true)
@@ -770,11 +919,16 @@ model PointControle {
 
   categorie CategorieControle? @relation(fields: [categorieId], references: [id], onDelete: Cascade)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([categorieId])
+  @@index([tenantId])
 }
 
 model FicheControle {
   id                   String      @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId             String      @default(dbgenerated())
   ordreId              String      @unique
   /// 1 : ancien modèle (liste simple, OK / À surveiller / Défaut) ; 2 : fiche par catégories.
   version              Int         @default(2)
@@ -803,12 +957,17 @@ model FicheControle {
   traiteePar User?           @relation("FicheTraitee", fields: [traiteeParId], references: [id], onDelete: SetNull)
   points     PointFiche[]
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([statut])
+  @@index([tenantId])
 }
 
 /// Copie du libellé du modèle au moment de la création : modifier le modèle ne change pas les fiches existantes.
 model PointFiche {
   id                String               @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId          String               @default(dbgenerated())
   ficheId           String
   libelle           String
   position          Int                  @default(0)
@@ -820,13 +979,18 @@ model PointFiche {
 
   fiche FicheControle @relation(fields: [ficheId], references: [id], onDelete: Cascade)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([ficheId])
+  @@index([tenantId])
 }
 
 /// Retours et pièces consignées : anciennes pièces déposées, échanges standard (consigne à récupérer auprès du fournisseur).
 model RetourPiece {
   id                String       @id @default(cuid())
-  numero            String       @unique
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId          String       @default(dbgenerated())
+  numero            String
   type              TypeRetour
   statut            StatutRetour @default(EN_ATTENTE)
   designation       String
@@ -850,15 +1014,114 @@ model RetourPiece {
   ordre  OrdreReparation? @relation(fields: [ordreId], references: [id], onDelete: SetNull)
   user   User             @relation(fields: [userId], references: [id], onDelete: Restrict)
 
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, numero])
   @@index([statut])
   @@index([type])
   @@index([clientId])
   @@index([ordreId])
+  @@index([tenantId])
 }
 
 /// Catégories de pièces proposées dans la fiche pièce (Paramètres › Stocks & alertes).
 model CategoriePiece {
   id       String @id @default(cuid())
-  libelle  String @unique
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId String @default(dbgenerated())
+  libelle  String
   position Int    @default(0)
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, libelle])
+  @@index([tenantId])
+}
+
+/// Garage abonné (tenant) : chaque donnée du CRM appartient à un garage. Gestion par le Super Admin.
+model Garage {
+  id                   String           @id @default(cuid())
+  nom                  String
+  statut               StatutGarage     @default(ACTIF)
+  abonnement           StatutAbonnement @default(ESSAI)
+  finEssai             DateTime?
+  /// Préparation Stripe (aucun paiement pour l'instant).
+  stripeCustomerId     String?          @unique
+  stripeSubscriptionId String?          @unique
+  /// Inscrit par le garagiste lui-même avec un lien d'inscription (sinon : créé par le Super Admin).
+  inscriptionPublique  Boolean          @default(false)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  users              User[]
+  clients            Client[]
+  vehicules          Vehicule[]
+  pieces             Piece[]
+  pieceImages        PieceImage[]
+  deviss             Devis[]
+  ligneDeviss        LigneDevis[]
+  ordreReparations   OrdreReparation[]
+  tacheORs           TacheOR[]
+  photoORs           PhotoOR[]
+  pointages          Pointage[]
+  bonCommandes       BonCommande[]
+  ligneBonCommandes  LigneBonCommande[]
+  bonLivraisons      BonLivraison[]
+  ligneBonLivraisons LigneBonLivraison[]
+  factures           Facture[]
+  ligneFactures      LigneFacture[]
+  paiements          Paiement[]
+  rendezVouss        RendezVous[]
+  tarifs             Tarif[]
+  tarifPieces        TarifPiece[]
+  relanceFactures    RelanceFacture[]
+  messageLogs        MessageLog[]
+  campagnes          Campagne[]
+  parametres         ParametreGarage?
+  compteurs          Compteur[]
+  categorieControles CategorieControle[]
+  pointControles     PointControle[]
+  ficheControles     FicheControle[]
+  pointFiches        PointFiche[]
+  retourPieces       RetourPiece[]
+  categoriePieces    CategoriePiece[]
+
+  @@index([statut])
+}
+
+enum StatutGarage {
+  ACTIF
+  SUSPENDU
+}
+
+enum StatutAbonnement {
+  ESSAI
+  ACTIF
+  SUSPENDU
+}
+
+/// Super Admin de la plateforme : rattaché à aucun garage, ne voit que la liste des garages.
+model SuperAdmin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+/// Lien d'inscription envoyé par le Super Admin (valable 7 jours, une seule fois). Table de la plateforme (sans garage).
+/// Seule l'empreinte SHA-256 du jeton est conservée : le lien complet n'est visible qu'au moment de l'envoi.
+model InvitationGarage {
+  id         String    @id @default(cuid())
+  email      String
+  nomGarage  String
+  jetonHash  String    @unique
+  expireLe   DateTime
+  envoyeLe   DateTime  @default(now())
+  utiliseLe  DateTime?
+  annuleLe   DateTime?
+  /// Garage créé avec ce lien.
+  garageId   String?
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
 }

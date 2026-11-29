@@ -6,10 +6,13 @@ import { E2E } from "./credentials";
 /** Base de test propre : comptes, tarifs, pièce de test (exécuté via tsx par global-setup). */
 async function main() {
   const url = process.env.TEST_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:54329/crm_garage_test";
-  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  // Garage des tests de parcours ; contexte garage posé pour toute la session (Row-Level Security).
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, options: "-c app.tenant_id=garage-e2e -c app.bypass=on" }) });
   try {
     const tables = await db.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
     await db.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t.tablename}"`).join(", ")} RESTART IDENTITY CASCADE`);
+    await db.garage.create({ data: { id: "garage-e2e", nom: "Garage E2E", abonnement: "ACTIF" } });
+    await db.superAdmin.create({ data: { email: E2E.superAdmin.email, passwordHash: await bcrypt.hash(E2E.superAdmin.password, 12) } });
     const hash = (p: string) => bcrypt.hash(p, 12);
     await db.user.createMany({
       data: [
@@ -19,7 +22,7 @@ async function main() {
       ],
     });
     await db.parametreGarage.create({
-      data: { id: 1, nomGarage: "Garage E2E", adresse: "1 rue du Test, 69000 Lyon", telephone: "04 00 00 00 00", email: "e2e@garage.test", siret: "000 000 000 00000", tvaNumber: "FR00000000000", horaires: {} },
+      data: { nomGarage: "Garage E2E", adresse: "1 rue du Test, 69000 Lyon", telephone: "04 00 00 00 00", email: "e2e@garage.test", siret: "000 000 000 00000", tvaNumber: "FR00000000000", horaires: {} },
     });
     await db.tarif.create({ data: { type: "MO2", libelle: "Main d'œuvre niveau 2", montantHT: 65 } });
     // Modèle de fiche de contrôle par catégories (le même que celui créé par la migration).

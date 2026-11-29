@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import { ApiError } from "@/lib/errors";
 import type { Prisma } from "@/generated/prisma/client";
 import { filtreClient } from "@/lib/client-search";
@@ -8,7 +8,7 @@ import { nn } from "@/lib/validators/common";
 import { retourSchema, type RetourInput } from "@/lib/validators/retour";
 
 /** Contrôle les liens (client actif, OR, pièce) : un OR rattaché impose son client. */
-async function liens(tx: Prisma.TransactionClient, input: ReturnType<typeof retourSchema.parse>) {
+async function liens(tx: Tx, input: ReturnType<typeof retourSchema.parse>) {
   let clientId = input.clientId ?? null;
   if (input.ordreId) {
     const o = await tx.ordreReparation.findUnique({ where: { id: input.ordreId }, select: { devis: { select: { clientId: true } } } });

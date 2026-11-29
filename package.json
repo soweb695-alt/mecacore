@@ -22,6 +22,9 @@
     "icons": "node scripts/generer-icones.mjs",
     "prod:migrate": "node scripts/prod-db.mjs migrate",
     "prod:seed": "node scripts/prod-db.mjs seed",
+    "super-admin": "tsx prisma/super-admin.ts",
+    "prod:super-admin": "node scripts/prod-db.mjs super-admin",
+    "prod:role-app": "node scripts/prod-db.mjs role-app",
     "vercel-build": "if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi && next build"
   },
   "dependencies": {
