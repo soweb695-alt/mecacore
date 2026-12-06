@@ -14,7 +14,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { db } from "@/lib/db";
 import { dateFR, eur, nomClient } from "@/lib/format";
 import { can, canSeeMargins, canSeePurchasePrice } from "@/lib/permissions";
-import { montantsLigne, prixTTCDepuisHT } from "@/lib/money";
+import { montantsLigne, prixTTCDepuisHT, round2 } from "@/lib/money";
+import { groupesSections } from "@/lib/sections";
+import { Fragment } from "react";
 import { lireDevis, penuriesDevis } from "@/lib/services/devis";
 import { montantRemise, tauxRemiseLigne } from "@/lib/remise";
 import { tarifsActifs } from "@/lib/services/tarifs";
@@ -106,6 +108,7 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
               // La référence a sa colonne : retirée de la désignation si elle y figure (« Plaquettes (PLQ-1) »).
               designation: l.reference ? sansReference(l.designation, l.reference) : l.designation,
               description: l.description ?? "",
+              section: l.section,
               quantite: String(l.quantite),
               prixUnitaireHT: String(l.prixUnitaireHT),
               prixUnitaireTTC: l.prixUnitaireTTC,
@@ -143,7 +146,16 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {d.lignes.map((l) => (
+                {groupesSections(d.lignes).map((g, gi) => (
+                  <Fragment key={gi}>
+                  {g.titre && (
+                    <TableRow className="bg-muted/60 shadow-[inset_3px_0_0_var(--primary)] hover:bg-muted/60">
+                      <TableCell colSpan={marges ? 7 : 6} className="text-xs font-bold uppercase tracking-wide">
+                        {g.titre}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                {g.lignes.map((l) => (
                   <TableRow key={l.id}>
                     <TableCell>
                       {l.reference ? sansReference(l.designation, l.reference) : l.designation}
@@ -167,6 +179,20 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
                     <TableCell className="text-right tabular-nums">{eur(montantsLigne(l).totalTTC)}</TableCell>
                     {marges && <TableCell className="text-right tabular-nums text-muted-foreground">{l.margeHT !== undefined ? eur(l.margeHT) : "–"}</TableCell>}
                   </TableRow>
+                ))}
+                  {g.titre && (
+                    <TableRow className="border-b-2 border-foreground hover:bg-transparent">
+                      <TableCell colSpan={5} className="text-right font-semibold">
+                        Total {g.titre}
+                      </TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">
+                        {eur(round2(g.lignes.reduce((n, l) => n + montantsLigne(l).totalTTC, 0)))}
+                        <div className="text-xs font-normal text-muted-foreground">{eur(round2(g.lignes.reduce((n, l) => n + montantsLigne(l).totalHT, 0)))} HT</div>
+                      </TableCell>
+                      {marges && <TableCell />}
+                    </TableRow>
+                  )}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>

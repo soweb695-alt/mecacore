@@ -11,6 +11,7 @@ import { prochainNumero } from "@/lib/numbering";
 import { appliquerRemiseGlobale, appliquerRemisePro, calculerTotaux, lireRemiseGlobale, prixLigne, round2, type RemiseGlobale, type Totaux } from "@/lib/money";
 import { fusionnerCompositions, piecesDuDescriptif, quantitesParPiece } from "@/lib/services/devis";
 import { lireComposition, type PieceComprise } from "@/lib/composition";
+import { titreSection } from "@/lib/sections";
 import { verifierReapprovisionnement } from "@/lib/services/reappro";
 import type { LigneInput } from "@/lib/validators/devis";
 import { garageCourant } from "@/lib/tenant";
@@ -53,6 +54,7 @@ function copieLigneDevis(l: LigneDevisCopiee) {
     type: l.type,
     designation: l.designation,
     description: l.description,
+    section: l.section,
     quantite: l.quantite,
     prixUnitaireHT: l.prixUnitaireHT,
     prixUnitaireTTC: l.prixUnitaireTTC,
@@ -158,6 +160,7 @@ export async function modifierBrouillon(id: string, input: BrouillonInput & Opti
               type: l.type,
               designation: l.designation,
               description: l.description?.trim() || null,
+              section: titreSection(l.section),
               quantite: l.quantite,
               ...prixLigne(l),
               prixCatalogueHT: l.type === "PIECE" ? (l.prixCatalogueHT ?? null) : null,
@@ -288,11 +291,11 @@ export async function creerFactureDepuisBons(bonLivraisonIds: string[], userId: 
     }
 
     const remisePct = client.type === "PRO" ? Number(client.discountRate) : 0;
-    const lignes: { type: "MAIN_OEUVRE" | "FORFAIT" | "PIECE" | "FRAIS_DIVERS"; designation: string; description?: string | null; quantite: number; prixUnitaireHT: number; prixUnitaireTTC?: number | null; prixCatalogueHT: number | null; tvaRate: number; prixAchatHT: number | null; pieceId: string | null; composition?: Prisma.InputJsonValue }[] = [];
+    const lignes: { type: "MAIN_OEUVRE" | "FORFAIT" | "PIECE" | "FRAIS_DIVERS"; designation: string; description?: string | null; section?: string | null; quantite: number; prixUnitaireHT: number; prixUnitaireTTC?: number | null; prixCatalogueHT: number | null; tvaRate: number; prixAchatHT: number | null; pieceId: string | null; composition?: Prisma.InputJsonValue }[] = [];
     for (const b of bons) {
       if (b.devis) {
         for (const l of b.devis.lignes) {
-          lignes.push({ type: l.type, designation: l.designation, description: l.description, quantite: Number(l.quantite), prixUnitaireHT: Number(l.prixUnitaireHT), prixUnitaireTTC: l.prixUnitaireTTC !== null ? Number(l.prixUnitaireTTC) : null, prixCatalogueHT: l.prixCatalogueHT !== null ? Number(l.prixCatalogueHT) : null, tvaRate: Number(l.tvaRate), prixAchatHT: l.piece ? Number(l.piece.prixAchatHT) : null, pieceId: l.pieceId, composition: (l.composition as Prisma.InputJsonValue | null) ?? undefined });
+          lignes.push({ type: l.type, designation: l.designation, description: l.description, section: l.section, quantite: Number(l.quantite), prixUnitaireHT: Number(l.prixUnitaireHT), prixUnitaireTTC: l.prixUnitaireTTC !== null ? Number(l.prixUnitaireTTC) : null, prixCatalogueHT: l.prixCatalogueHT !== null ? Number(l.prixCatalogueHT) : null, tvaRate: Number(l.tvaRate), prixAchatHT: l.piece ? Number(l.piece.prixAchatHT) : null, pieceId: l.pieceId, composition: (l.composition as Prisma.InputJsonValue | null) ?? undefined });
         }
       } else {
         for (const l of b.lignes) {
@@ -383,6 +386,7 @@ export async function creerFactureManuelle(userId: string, input: { clientId: st
             type: l.type,
             designation: l.designation,
             description: l.description?.trim() || null,
+            section: titreSection(l.section),
             quantite: l.quantite,
             ...prixLigne(l),
             prixCatalogueHT: l.type === "PIECE" ? (l.prixCatalogueHT ?? null) : null,

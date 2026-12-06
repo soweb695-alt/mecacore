@@ -1,12 +1,13 @@
 "use client";
 
-import { Eye, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { Eye, Heading, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ColonneRef } from "@/components/devis/colonne-ref";
 import { DescriptifLigne, type PieceDescriptif } from "@/components/devis/descriptif-ligne";
 import { SearchPicker } from "@/components/devis/search-picker";
+import { ChampSection, totauxParSection, useDeplacement } from "@/components/devis/sections";
 import { apercu, OptionsFactureFields, optionsInitiales, payloadOptions, type OptionsFactureState } from "@/components/factures/options-facture";
 import { Field } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/client-api";
-import { appliquerRemisePro, calculerTotaux, formatEUR, prixHTDepuisTTC, prixTTCDepuisHT } from "@/lib/money";
+import { appliquerRemisePro, calculerTotaux, formatEUR, montantsLigne, prixHTDepuisTTC, prixTTCDepuisHT } from "@/lib/money";
+import { avecTitresSections, estTitreSection, sectionsDesLignes, type TitreSection } from "@/lib/sections";
 
 type TypeLigne = "MAIN_OEUVRE" | "FORFAIT" | "PIECE" | "FRAIS_DIVERS";
 
@@ -81,7 +83,7 @@ export interface TarifLite {
 export interface BrouillonInitial {
   id: string;
   client: { id: string; nom: string; pro: boolean; remisePct: number };
-  lignes: (Omit<Ligne, "key" | "prixTTC"> & { prixUnitaireTTC?: number | null })[];
+  lignes: (Omit<Ligne, "key" | "prixTTC"> & { prixUnitaireTTC?: number | null; section?: string | null })[];
   options: OptionsFactureState;
 }
 
@@ -92,7 +94,29 @@ export interface BrouillonInitial {
 export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { echeanceParDefaut: string; brouillon?: BrouillonInitial; tarifs?: TarifLite[] }) {
   const router = useRouter();
   const [client, setClient] = useState<{ id: string; nom: string; pro: boolean; remisePct: number } | null>(brouillon?.client ?? null);
-  const [lignes, setLignes] = useState<Ligne[]>(() => (brouillon?.lignes ?? []).map(({ prixUnitaireTTC, ...l }) => ({ ...l, key: cle(), prixTTC: String(prixUnitaireTTC ?? prixTTCDepuisHT(num(l.prixUnitaireHT), num(l.tvaRate))) })));
+  // Lignes et titres de section, dans l'ordre de l'écran (une section regroupe les lignes placées sous son titre).
+  const [rangs, setRangs] = useState<(Ligne | TitreSection)[]>(() =>
+    avecTitresSections(
+      (brouillon?.lignes ?? []).map(({ prixUnitaireTTC, ...l }) => ({ ...l, key: cle(), prixTTC: String(prixUnitaireTTC ?? prixTTCDepuisHT(num(l.prixUnitaireHT), num(l.tvaRate))) })),
+      cle,
+    ),
+  );
+  const lignes = useMemo(() => rangs.filter((r): r is Ligne => !estTitreSection(r)), [rangs]);
+  /** Modifie les seules lignes (les titres de section ne bougent pas ; les nouvelles lignes vont à la fin). */
+  const setLignes = (f: (ls: Ligne[]) => Ligne[]) =>
+    setRangs((rs) => {
+      const avant = rs.filter((r): r is Ligne => !estTitreSection(r));
+      const apres = f(avant);
+      const parCle = new Map(apres.map((l) => [l.key, l]));
+      const gardees = rs.flatMap((r): (Ligne | TitreSection)[] => (estTitreSection(r) ? [r] : parCle.has(r.key) ? [parCle.get(r.key)!] : []));
+      const connues = new Set(avant.map((l) => l.key));
+      return [...gardees, ...apres.filter((l) => !connues.has(l.key))];
+    });
+  const { propsRang, poignee } = useDeplacement(rangs, setRangs);
+  const sections = useMemo(
+    () => totauxParSection(rangs, (l: Ligne) => montantsLigne({ quantite: num(l.quantite), prixUnitaireHT: num(l.prixUnitaireHT), prixUnitaireTTC: num(l.prixTTC), tvaRate: num(l.tvaRate) })),
+    [rangs],
+  );
   const [options, setOptions] = useState<OptionsFactureState>(brouillon?.options ?? optionsInitiales);
   const [echeance, setEcheance] = useState(echeanceParDefaut);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -135,6 +159,8 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
     if (lignes.length === 0) return setErreur("Ajoutez au moins une ligne.");
     if (lignes.some((l) => !l.designation.trim() || num(l.quantite) <= 0)) return setErreur("Chaque ligne doit avoir une désignation et une quantité positive.");
     if (a.erreur) return setErreur(a.erreur);
+    const avecSections = sectionsDesLignes(rangs);
+    if (avecSections.erreur) return setErreur(avecSections.erreur);
     // Fenêtre ouverte tout de suite (au clic) : sinon le navigateur bloque l'ouverture après l'enregistrement.
     const fenetre = action === "apercu" ? window.open("about:blank", "_blank") : null;
     const ouvrirApercu = (id: string) => {
@@ -146,10 +172,11 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
     try {
       const corps = {
         dateEcheance: echeance || undefined,
-        lignes: lignes.map((l) => ({
+        lignes: avecSections.lignes.map((l) => ({
           ...(l.id ? { id: l.id } : {}),
           type: l.type,
           designation: l.designation.trim(),
+          section: l.section,
           description: l.description?.trim() || null,
           piecesDescriptif: (l.piecesDescriptif ?? []).map((p) => ({ pieceId: p.pieceId, quantite: p.quantite })),
           quantite: num(l.quantite),
@@ -240,9 +267,26 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
               onPick={ajouterPiece}
             />
           </div>
-          {lignes.length === 0 && <p className="text-sm text-muted-foreground">Aucune ligne. Ajoutez une pièce du stock ou une ligne libre.</p>}
-          {lignes.map((l) => (
-            <div key={l.key} className="grid grid-cols-2 items-end gap-2 rounded-lg border p-3 md:grid-cols-[9rem_1fr_9rem_6rem_7rem_7rem_6rem_auto]">
+          {rangs.length === 0 && <p className="text-sm text-muted-foreground">Aucune ligne. Ajoutez une pièce du stock ou une ligne libre.</p>}
+          {rangs.map((r) => {
+            if (estTitreSection(r)) {
+              return (
+                <div key={r.key} {...propsRang(r.key)} className="flex items-center gap-2 rounded-lg bg-muted/60 p-2 shadow-[inset_3px_0_0_var(--primary)] data-[survol]:ring-2 data-[survol]:ring-primary">
+                  {poignee(r.key, `la section ${r.titre || "sans titre"}`)}
+                  <div className="flex-1">
+                    <ChampSection section={r} onChange={(titre) => setRangs((rs) => rs.map((x) => (x.key === r.key ? { ...r, titre } : x)))} onSupprimer={() => setRangs((rs) => rs.filter((x) => x.key !== r.key))} />
+                  </div>
+                </div>
+              );
+            }
+            const l = r;
+            const finSection = sections.fin.get(l.key);
+            const totalSection = finSection ? sections.totaux.get(finSection) : undefined;
+            return (
+            <Fragment key={l.key}>
+            <div {...propsRang(l.key)} className="flex gap-1 rounded-lg border p-3 data-[survol]:ring-2 data-[survol]:ring-primary">
+            <div className="pt-6">{poignee(l.key, l.designation || "la ligne")}</div>
+            <div className="grid min-w-0 flex-1 grid-cols-2 items-end gap-2 md:grid-cols-[9rem_1fr_9rem_6rem_7rem_7rem_6rem_auto]">
               <Field label="Type" htmlFor={`type-${l.key}`}>
                 <NativeSelect id={`type-${l.key}`} value={l.type} disabled={!!l.pieceId || !!l.piecesTarif?.length} onChange={(e) => maj(l.key, { type: e.target.value as TypeLigne })}>
                   {Object.entries(TYPES).map(([k, v]) => (
@@ -284,7 +328,18 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
                 <Trash2 aria-hidden />
               </Button>
             </div>
-          ))}
+            </div>
+            {totalSection && (
+              <div className="flex justify-end gap-6 border-b-2 border-foreground px-3 pb-2 text-sm font-semibold">
+                <span>Total {totalSection.titre.trim() || "de la section"}</span>
+                <span className="tabular-nums">
+                  {formatEUR(totalSection.totalHT)} HT <span className="font-normal text-muted-foreground">· {formatEUR(totalSection.totalTTC)} TTC</span>
+                </span>
+              </div>
+            )}
+            </Fragment>
+            );
+          })}
           <div className="flex flex-wrap gap-2">
             {(["FORFAIT", "MAIN_OEUVRE", "FRAIS_DIVERS"] as const).map((t) =>
               tarifsDe(t).length > 0 ? (
@@ -311,6 +366,10 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
                 </Button>
               ),
             )}
+            <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => setRangs((rs) => [...rs, { key: cle(), titreSection: true, titre: "" }])}>
+              <Heading aria-hidden />
+              Section
+            </Button>
           </div>
         </CardContent>
       </Card>

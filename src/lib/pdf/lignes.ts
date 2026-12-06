@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { lireComposition, sansReference } from "@/lib/composition";
+import { titreSection } from "@/lib/sections";
 
 export { sansReference };
 import type { PdfDocData, PdfLigne } from "@/lib/pdf/document";
@@ -47,6 +48,8 @@ interface LigneSource {
   totalHT: unknown;
   pieceId: string | null;
   composition?: unknown;
+  /** Section du document (devis, facture) : regroupement avec total. */
+  section?: string | null;
 }
 
 /** Affichage de la remise professionnelle sur les PDF (Paramètres › Facturation). */
@@ -59,8 +62,11 @@ export type AffichageRemise = "LIGNE" | "TOTAL" | "MASQUER";
  * Remise professionnelle selon `affichage` : « LIGNE » prix catalogue et taux sous la ligne ; « TOTAL » ligne au prix
  * catalogue, la remise étant déduite dans les totaux (voir `remiseProTotal`) ; « MASQUER » prix net sans mention.
  */
-/** `sansPrix` : aucun montant dans le détail des lignes (ordre de réparation sans prix). */
-export async function lignesPdf(lignes: LigneSource[], affichage: AffichageRemise = "LIGNE", { sansPrix = false }: { sansPrix?: boolean } = {}): Promise<PdfLigne[]> {
+/**
+ * `sansPrix` : aucun montant dans le détail des lignes (ordre de réparation sans prix).
+ * `sections` : sections du document avec leur total (devis et factures ; jamais sur l'ordre de réparation).
+ */
+export async function lignesPdf(lignes: LigneSource[], affichage: AffichageRemise = "LIGNE", { sansPrix = false, sections = false }: { sansPrix?: boolean; sections?: boolean } = {}): Promise<PdfLigne[]> {
   const ids = [...new Set(lignes.flatMap((l) => (l.pieceId ? [l.pieceId] : [])))];
   const refs = new Map((await db.piece.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true } })).map((p) => [p.id, p.reference]));
   return lignes.map((l) => {
@@ -74,14 +80,21 @@ export async function lignesPdf(lignes: LigneSource[], affichage: AffichageRemis
     const designation = reference ? sansReference(l.designation, reference) : l.designation;
     const detail: string[] = l.description?.trim() ? [l.description.trim()] : [];
     if (l.type === "PIECE" && taux > 0 && affichage === "LIGNE" && !sansPrix) detail.push(`Prix catalogue ${eur(cat!)} EUR HT, remise professionnelle ${nb(taux)} %`);
-    // Pièces comprises (forfait du tarif ou rattachées depuis le descriptif) : une sous-ligne chacune, sans prix.
-    const sousLignes = lireComposition(l.composition).map((p) => ({
-      designation: p.nom,
-      reference: p.reference,
-      quantite: p.quantite * quantite,
-      mention: l.type === "FORFAIT" ? "inclus dans le forfait" : "inclus dans la prestation",
-    }));
-    const commun = { designation, reference, detail: detail.length ? detail : undefined, sousLignes: sousLignes.length ? sousLignes : undefined };
+    // Pièces comprises (forfait du tarif ou rattachées depuis le descriptif) : leur référence dans la colonne « Réf. »
+    // de la ligne (« × quantité » au-delà de 1), sans leur nom ; une pièce sans référence garde une sous-ligne à son nom.
+    const comprises = lireComposition(l.composition).map((p) => ({ ...p, quantite: p.quantite * quantite }));
+    const references = comprises.filter((p) => p.reference.trim()).map((p) => (p.quantite > 1 ? `${p.reference} x ${nb(p.quantite)}` : p.reference));
+    const sousLignes = comprises
+      .filter((p) => !p.reference.trim())
+      .map((p) => ({ designation: p.nom, reference: "", quantite: p.quantite, mention: l.type === "FORFAIT" ? "inclus dans le forfait" : "inclus dans la prestation" }));
+    const commun = {
+      designation,
+      reference,
+      references: references.length ? references : undefined,
+      detail: detail.length ? detail : undefined,
+      sousLignes: sousLignes.length ? sousLignes : undefined,
+      ...(sections && titreSection(l.section) ? { section: titreSection(l.section)! } : {}),
+    };
     if (taux > 0 && affichage === "TOTAL") {
       // Ligne au prix catalogue : la remise apparaît dans les totaux.
       const brut = { quantite, prixUnitaireHT: cat!, prixUnitaireTTC: null, tvaRate: Number(l.tvaRate) };

@@ -396,6 +396,8 @@ model LigneDevis {
   /// Forfait issu des tarifs : pièces comprises, figées à l'enregistrement du devis ([{ pieceId, reference, nom, quantite }]).
   tarifId         String?
   composition     Json?
+  /// Section du document (titre libre) : les lignes consécutives de même section sont regroupées avec leur total. Null : hors section.
+  section         String?
   position        Int       @default(0)
 
   devis Devis  @relation(fields: [devisId], references: [id], onDelete: Cascade)
@@ -657,6 +659,8 @@ model LigneFacture {
   pieceId         String?
   /// Pièces comprises dans un forfait (copie de la ligne de devis).
   composition     Json?
+  /// Section du document (titre libre) : les lignes consécutives de même section sont regroupées avec leur total. Null : hors section.
+  section         String?
   position        Int       @default(0)
 
   facture Facture @relation(fields: [factureId], references: [id], onDelete: Cascade)

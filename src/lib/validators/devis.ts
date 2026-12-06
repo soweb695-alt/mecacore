@@ -5,6 +5,8 @@ export const ligneSchema = z
   .object({
     type: z.enum(["MAIN_OEUVRE", "FORFAIT", "PIECE", "FRAIS_DIVERS"]),
     designation: z.string().trim().min(1, "La désignation est requise").max(200),
+    /** Section du document (titre libre) : les lignes consécutives de même section forment un groupe avec son total. */
+    section: z.string().trim().max(80, "Titre de section : 80 caractères maximum").nullable().optional(),
     /** Descriptif imprimé sous la désignation (pré-rempli depuis le tarif, modifiable pour ce document). */
     description: z.string().trim().max(1500, "Descriptif : 1 500 caractères maximum").nullable().optional(),
     quantite: z.number().positive("La quantité doit être positive").max(10000),

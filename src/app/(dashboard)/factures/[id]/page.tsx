@@ -17,6 +17,8 @@ import { dateFR, eur, nomClient } from "@/lib/format";
 import { RefsLecture } from "@/components/devis/refs-lecture";
 import { lireComposition, sansReference } from "@/lib/composition";
 import { round2 } from "@/lib/money";
+import { groupesSections } from "@/lib/sections";
+import { Fragment } from "react";
 import { can, canSeeMargins } from "@/lib/permissions";
 import { rafraichirStatuts } from "@/lib/services/factures";
 import { montantRemise, tauxRemiseLigne } from "@/lib/remise";
@@ -103,6 +105,7 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
                 designation: refPiece(l) ? sansReference(l.designation, refPiece(l)!) : l.designation,
                 reference: refPiece(l),
                 description: l.description ?? "",
+                section: l.section,
                 quantite: String(Number(l.quantite)),
                 prixUnitaireHT: String(Number(l.prixUnitaireHT)),
                 prixUnitaireTTC: l.prixUnitaireTTC !== null ? Number(l.prixUnitaireTTC) : null,
@@ -209,7 +212,16 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {f.lignes.map((l) => (
+                {groupesSections(f.lignes).map((g, gi) => (
+                  <Fragment key={gi}>
+                  {g.titre && (
+                    <TableRow className="bg-muted/60 shadow-[inset_3px_0_0_var(--primary)] hover:bg-muted/60">
+                      <TableCell colSpan={marges ? 7 : 6} className="text-xs font-bold uppercase tracking-wide">
+                        {g.titre}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                {g.lignes.map((l) => (
                   <TableRow key={l.id}>
                     <TableCell>
                       {refPiece(l) ? sansReference(l.designation, refPiece(l)!) : l.designation}
@@ -229,6 +241,17 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
                     <TableCell className="text-right tabular-nums">{eur(l.totalHT.toString())}</TableCell>
                     {marges && <TableCell className="text-right tabular-nums text-muted-foreground">{l.prixAchatHT ? eur(round2(Number(l.totalHT) - Number(l.prixAchatHT) * Number(l.quantite))) : "–"}</TableCell>}
                   </TableRow>
+                ))}
+                  {g.titre && (
+                    <TableRow className="border-b-2 border-foreground hover:bg-transparent">
+                      <TableCell colSpan={5} className="text-right font-semibold">
+                        Total {g.titre}
+                      </TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">{eur(round2(g.lignes.reduce((n, l) => n + Number(l.totalHT), 0)))}</TableCell>
+                      {marges && <TableCell />}
+                    </TableRow>
+                  )}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
