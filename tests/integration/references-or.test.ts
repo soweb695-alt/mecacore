@@ -40,7 +40,7 @@ beforeEach(async () => {
 });
 
 describe("références sur les devis et factures", () => {
-  it("PDF : colonne Réf., pièces du forfait en sous-lignes « inclus dans le forfait », descriptif sur plusieurs lignes sans « ? »", async () => {
+  it("PDF : colonne Réf., références des pièces du forfait sur la ligne (sans leur nom), descriptif sur plusieurs lignes sans « ? »", async () => {
     const t = await enregistrerTarif({ type: "FORFAIT", libelle: "Vidange", description: "x", montantHT: 89, actif: true, pieces: [{ pieceId: b.p2.id, quantite: 2 }] });
     const { id } = await creerDevis(b.user.id, {
       type: "PIECE",
@@ -53,8 +53,10 @@ describe("références sur les devis et factures", () => {
     const texte = textePdf((await pdfDevis(id))!.pdf);
     expect(texte).toContain("Vidange moteur.\nContr\xf4le des niveaux.");
     expect(texte).not.toContain("moteur.?");
-    expect(texte).toContain("inclus dans le forfait");
-    expect(texte).toContain("Filtre\nP2\n2\n");
+    // Pièces du forfait : seulement leur référence (× quantité au-delà de 1) dans la colonne Réf. de la ligne.
+    expect(texte).toContain("P2 x 2");
+    expect(texte).not.toContain("inclus dans le forfait");
+    expect(texte).not.toContain("Filtre");
     // La référence n'est imprimée qu'une fois (colonne Réf.), plus dans la désignation.
     expect(texte).toContain("Plaquettes\nP1\n");
     expect(texte).not.toContain("Plaquettes (P1)");

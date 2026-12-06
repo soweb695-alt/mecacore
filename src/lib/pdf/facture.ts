@@ -23,7 +23,7 @@ export async function pdfFacture(id: string): Promise<{ nom: string; pdf: Uint8A
     garage,
     client: { nom: nomClient(f.client), adresse: f.client.address, email: f.client.email, siret: f.client.siret },
     vehicule: vehiculePdf(f.devis?.vehicule, f.kilometrage ?? f.devis?.kilometrage),
-    lignes: await lignesPdf(f.lignes, garage.affichageRemise),
+    lignes: await lignesPdf(f.lignes, garage.affichageRemise, { sections: true }),
     // Remise PRO : par ligne (taux sous chaque pièce), dans les totaux, ou masquée (Paramètres › Facturation).
     remiseProTotal: garage.affichageRemise === "TOTAL" ? remiseProTotal(f.lignes) : undefined,
     remiseMontant: montantRemise(f.lignes.map((l) => ({ quantite: Number(l.quantite), prixUnitaireHT: Number(l.prixUnitaireHT), prixCatalogueHT: l.prixCatalogueHT !== null ? Number(l.prixCatalogueHT) : null }))),

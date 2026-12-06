@@ -16,6 +16,10 @@ export interface PdfLigne {
   detail?: string | string[];
   /** Référence de la pièce du stock (colonne « Réf. »). */
   reference?: string;
+  /** Références des pièces comprises (forfait, pièces rattachées), sous la référence de la ligne dans la colonne « Réf. ». */
+  references?: string[];
+  /** Section (devis, facture) : les lignes consécutives de même section sont regroupées sous son titre, avec leur total. */
+  section?: string;
   /** Pièces comprises (forfait, pièces rattachées) : une sous-ligne chacune, sans prix. */
   sousLignes?: { designation: string; reference: string; quantite: number; mention: string }[];
 }
@@ -88,6 +92,7 @@ const GRIS = rgb(0.4, 0.43, 0.48);
 const GRIS_CLAIR = rgb(0.62, 0.65, 0.7);
 const FILET = rgb(0.86, 0.88, 0.91);
 const VERT = rgb(0.06, 0.5, 0.28);
+const FOND_SECTION = rgb(0.95, 0.96, 0.98);
 
 /**
  * Devis, factures et bons de livraison : mise en page « sobre » (noir et gris, filets fins, un trait d'accent bleu).
@@ -224,10 +229,48 @@ export async function genererPdf(d: PdfDocData): Promise<Uint8Array> {
     y -= 4;
   };
   entete();
+  // Sections : titre au-dessus des lignes consécutives de même section, total de la section en dessous.
+  let sectionCourante: string | null = null;
+  let totalSection = 0;
+  const fermerSection = () => {
+    if (sectionCourante === null) return;
+    if (y - 22 < 190) {
+      page = pdf.addPage([W, H]);
+      y = H - M;
+      entete();
+    }
+    text(page, `Total ${sectionCourante}`, 0, y - 11, { size: 8.5, f: bold, right: d.sansPrix ? cols.tot : cols.tva });
+    if (!d.sansPrix) text(page, eur(totalSection), 0, y - 11, { size: 9, f: bold, right: cols.tot });
+    y -= 18;
+    page.drawLine({ start: { x: M, y: y + 2 }, end: { x: W - M, y: y + 2 }, thickness: 0.8, color: NOIR });
+    sectionCourante = null;
+  };
+  const ouvrirSection = (titre: string) => {
+    if (y - 70 < 190) {
+      page = pdf.addPage([W, H]);
+      y = H - M;
+      entete();
+    }
+    y -= 6;
+    page.drawRectangle({ x: M, y: y - 16, width: W - 2 * M, height: 17, color: FOND_SECTION });
+    page.drawRectangle({ x: M, y: y - 16, width: 2.5, height: 17, color: ACCENT });
+    wrap(titre.toUpperCase(), bold, 8.5, W - 2 * M - 16)
+      .slice(0, 1)
+      .forEach((t) => text(page, t, M + 8, y - 11.5, { size: 8.5, f: bold, espacement: 0.6 }));
+    y -= 20;
+    sectionCourante = titre;
+    totalSection = 0;
+  };
   for (const l of d.lignes) {
+    const titre = l.section ?? null;
+    if (titre !== sectionCourante) {
+      fermerSection();
+      if (titre) ouvrirSection(titre);
+    }
+    if (!d.sansPrix) totalSection += ttcCols ? (l.totalTTC ?? ttc(l.totalHT, l.tvaRate)) : l.totalHT;
     const des = wrap(l.designation, bold, 9, largeurDes);
     const details = (Array.isArray(l.detail) ? l.detail : l.detail ? [l.detail] : []).flatMap((t) => wrap(t, font, 7.5, largeurDes));
-    const ref = l.reference ? refs(l.reference, 8.5) : [];
+    const ref = [...(l.reference ? [l.reference] : []), ...(l.references ?? [])].flatMap((r) => refs(r, 8.5));
     const sous = (l.sousLignes ?? []).map((s) => ({ ...s, des: wrap(s.designation, font, 8, largeurDes - 10), ref: refs(s.reference, 8) }));
     const hPrincipale = 8 + Math.max(des.length * 11 + details.length * 9.5, ref.length * 10) + 6;
     const hSous = sous.reduce((n, s) => n + Math.max(s.des.length, s.ref.length) * 10 + 2, 0);
@@ -268,6 +311,8 @@ export async function genererPdf(d: PdfDocData): Promise<Uint8Array> {
     y -= h;
     page.drawLine({ start: { x: M, y: y + 2 }, end: { x: W - M, y: y + 2 }, thickness: 0.4, color: FILET });
   }
+
+  fermerSection();
 
   // ================= Totaux (à droite) et virement (à gauche) =================
   if (!d.sansPrix && y < 220) {

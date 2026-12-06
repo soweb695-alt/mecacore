@@ -3,6 +3,7 @@ import { db, type Tx } from "@/lib/db";
 import { ApiError } from "@/lib/errors";
 import type { Prisma, TypeLigne } from "@/generated/prisma/client";
 import { lireComposition, type PieceComprise } from "@/lib/composition";
+import { titreSection } from "@/lib/sections";
 import { calculerTotaux, colonnesRemiseGlobale, lireRemiseGlobale, prixLigne, prixUnitaireTTC } from "@/lib/money";
 import { prochainNumero } from "@/lib/numbering";
 import { verifierReapprovisionnement } from "@/lib/services/reappro";
@@ -158,6 +159,7 @@ function lignesData(input: DevisInput, compos: Map<number, PieceComprise[]>) {
     type: l.type,
     designation: l.designation,
     description: l.description?.trim() || null,
+    section: titreSection(l.section),
     quantite: l.quantite,
     ...prix,
     // La réduction ne concerne que les pièces : on ne garde un prix catalogue que sur ces lignes.
@@ -367,6 +369,7 @@ export async function lireDevis(id: string, user: PermissionUser) {
       type: l.type,
       designation: l.designation,
       description: l.description,
+      section: l.section,
       quantite: Number(l.quantite),
       prixUnitaireHT: pu,
       prixUnitaireTTC: prixUnitaireTTC({ prixUnitaireHT: pu, prixUnitaireTTC: l.prixUnitaireTTC !== null ? Number(l.prixUnitaireTTC) : null, tvaRate: Number(l.tvaRate) }),

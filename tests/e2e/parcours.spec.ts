@@ -800,3 +800,23 @@ test("22. multi-garages : lien d'inscription, données séparées, Super Admin (
   await expect(page.getByRole("table", { name: "Garages" }).getByRole("row", { name: /Garage Testeur/ })).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Garage E2E/ })).toBeVisible();
 });
+
+test("23. devis : section avec son total, conservée à l'enregistrement", async ({ page }) => {
+  await login(page, E2E.secretariat.email, E2E.secretariat.password);
+  await page.goto("/devis/nouveau");
+  await page.getByLabel("Type de devis").selectOption("PIECE");
+  await page.getByLabel("Rechercher un client", { exact: true }).fill("Sophie");
+  await page.getByRole("option", { name: /Sophie Leroy/ }).first().click();
+  // Section vide : refusée.
+  await page.getByRole("button", { name: "Section", exact: true }).click();
+  await page.getByLabel("Titre de la section").fill("Freinage");
+  await page.getByRole("button", { name: "Enregistrer en brouillon" }).click();
+  await expect(page.getByText("La section « Freinage » ne contient aucune ligne.")).toBeVisible();
+  // Une ligne ajoutée se place sous la section : total de la section affiché.
+  await page.locator('select[aria-label="Ajouter : Main d\'œuvre"]').selectOption({ index: 1 });
+  await expect(page.getByText("Total Freinage")).toBeVisible();
+  await page.getByRole("button", { name: "Enregistrer en brouillon" }).click();
+  await expect(page).toHaveURL(/\/devis\/[a-z0-9]+$/);
+  await expect(page.getByLabel("Titre de la section")).toHaveValue("Freinage");
+  await expect(page.getByText("Total Freinage")).toBeVisible();
+});

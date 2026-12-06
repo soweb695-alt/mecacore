@@ -1,8 +1,8 @@
 "use client";
 
-import { AlertTriangle, Car, Loader2, PackagePlus, Save, Send, Trash2, UserPlus } from "lucide-react";
+import { AlertTriangle, Car, Heading, Loader2, PackagePlus, Save, Send, Trash2, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ClientForm, type ClientCree } from "@/components/clients/client-form";
 import { VehiculeForm, type VehiculeSaved } from "@/components/clients/vehicule-form";
@@ -10,6 +10,7 @@ import { ColonneRef } from "@/components/devis/colonne-ref";
 import { DescriptifLigne, type PieceDescriptif } from "@/components/devis/descriptif-ligne";
 import { NouvellePieceDialog, type PieceCreee } from "@/components/devis/nouvelle-piece-dialog";
 import { SearchPicker } from "@/components/devis/search-picker";
+import { ChampSection, totauxParSection, useDeplacement } from "@/components/devis/sections";
 import { apercu, OptionsFactureFields, remiseDepuisState, stateDepuisRemise, type OptionsFactureState } from "@/components/factures/options-facture";
 import { Field } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/client-api";
 import { appliquerRemisePro, type RemiseGlobale, calculerMarge, calculerTotaux, formatEUR, formatMarge, montantsLigne, prixHTDepuisTTC, prixTTCDepuisHT, round2 } from "@/lib/money";
 import { tauxRemiseLigne } from "@/lib/remise";
+import { avecTitresSections, estTitreSection, sectionsDesLignes, type TitreSection } from "@/lib/sections";
 import { devisSchema } from "@/lib/validators/devis";
 
 type TypeLigne = "MAIN_OEUVRE" | "FORFAIT" | "PIECE" | "FRAIS_DIVERS";
@@ -85,7 +87,7 @@ export interface DevisInitial {
   priseEnCompteSeuil?: boolean;
   /** Remise globale enregistrée sur le devis. */
   remise?: RemiseGlobale | null;
-  lignes: (Omit<LigneState, "key" | "prixTTC"> & { prixUnitaireTTC?: number | null })[];
+  lignes: (Omit<LigneState, "key" | "prixTTC"> & { prixUnitaireTTC?: number | null; section?: string | null })[];
 }
 
 interface Tarif {
@@ -167,7 +169,26 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
   const [nouveauVehicule, setNouveauVehicule] = useState(false);
   const [nouveauClient, setNouveauClient] = useState(false);
   const [dateValidite, setDateValidite] = useState(initial.dateValidite);
-  const [lignes, setLignes] = useState<LigneState[]>(initial.lignes.map(({ prixUnitaireTTC, ...l }) => ({ ...l, key: nouvelleCle(), prixTTC: String(prixUnitaireTTC ?? versTTC(num(l.prixUnitaireHT), num(l.tvaRate))) })));
+  // Lignes et titres de section, dans l'ordre de l'écran (une section regroupe les lignes placées sous son titre).
+  const [rangs, setRangs] = useState<(LigneState | TitreSection)[]>(() =>
+    avecTitresSections(
+      initial.lignes.map(({ prixUnitaireTTC, ...l }) => ({ ...l, key: nouvelleCle(), prixTTC: String(prixUnitaireTTC ?? versTTC(num(l.prixUnitaireHT), num(l.tvaRate))) })),
+      nouvelleCle,
+    ),
+  );
+  const lignes = useMemo(() => rangs.filter((r): r is LigneState => !estTitreSection(r)), [rangs]);
+  /** Modifie les seules lignes (les titres de section ne bougent pas). */
+  const setLignes = (f: (ls: LigneState[]) => LigneState[]) =>
+    setRangs((rs) => {
+      const avant = rs.filter((r): r is LigneState => !estTitreSection(r));
+      const apres = f(avant);
+      const parCle = new Map(apres.map((l) => [l.key, l]));
+      const gardees = rs.flatMap((r): (LigneState | TitreSection)[] => (estTitreSection(r) ? [r] : parCle.has(r.key) ? [parCle.get(r.key)!] : []));
+      const connues = new Set(avant.map((l) => l.key));
+      return [...gardees, ...apres.filter((l) => !connues.has(l.key))];
+    });
+  const { propsRang, poignee } = useDeplacement(rangs, setRangs);
+  const sections = useMemo(() => totauxParSection(rangs, (l: LigneState) => montants(l)), [rangs]);
   const [seuil, setSeuil] = useState(initial.priseEnCompteSeuil ?? true);
   const [remiseGlobale, setRemiseGlobale] = useState<OptionsFactureState>(() => stateDepuisRemise(initial.remise ?? null));
   const [nouvellePiece, setNouvellePiece] = useState(false);
@@ -320,6 +341,8 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
 
   /** Enregistre le devis. « Brouillon » : statut Brouillon. « Envoi » : enregistre puis envoie le PDF au client par e-mail. */
   async function enregistrer(mode: "brouillon" | "envoi") {
+    const avecSections = sectionsDesLignes(rangs);
+    if (avecSections.erreur) return void toast.error(avecSections.erreur);
     const payload = {
       type,
       clientId: client?.id ?? "",
@@ -330,9 +353,10 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
       priseEnCompteSeuil: seuil,
       remise: remiseDepuisState(remiseGlobale),
       brouillon: mode === "brouillon",
-      lignes: lignes.map((l) => ({
+      lignes: avecSections.lignes.map((l) => ({
         type: l.type,
         designation: l.designation,
+        section: l.section,
         description: l.description?.trim() || null,
         quantite: num(l.quantite),
         prixUnitaireHT: num(l.prixUnitaireHT),
@@ -502,6 +526,10 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
                 <option value="__libre">Ligne libre…</option>
               </NativeSelect>
             ))}
+            <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => setRangs((rs) => [...rs, { key: nouvelleCle(), titreSection: true, titre: "" }])}>
+              <Heading aria-hidden />
+              Section
+            </Button>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -551,7 +579,10 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-muted text-left text-xs text-muted-foreground">
-                  <th className="rounded-l-lg px-2 py-2 font-medium">Type</th>
+                  <th className="w-8 rounded-l-lg px-1 py-2">
+                    <span className="sr-only">Déplacer</span>
+                  </th>
+                  <th className="px-2 py-2 font-medium">Type</th>
                   <th className="px-2 py-2 font-medium">Désignation</th>
                   <th className="w-44 px-2 py-2 font-medium">Réf.</th>
                   <th className="w-20 px-2 py-2 font-medium">Qté</th>
@@ -564,19 +595,39 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
                 </tr>
               </thead>
               <tbody>
-                {lignes.length === 0 && (
+                {rangs.length === 0 && (
                   <tr>
-                    <td colSpan={voirMarges ? 10 : 9} className="py-8 text-center text-muted-foreground">
+                    <td colSpan={voirMarges ? 11 : 10} className="py-8 text-center text-muted-foreground">
                       Ajoutez un forfait, de la main d&apos;œuvre ou une pièce.
                     </td>
                   </tr>
                 )}
-                {lignes.map((l) => {
+                {rangs.map((r) => {
+                  if (estTitreSection(r)) {
+                    return (
+                      <tr key={r.key} {...propsRang(r.key)} className="border-b bg-muted/60 shadow-[inset_3px_0_0_var(--primary)] data-[survol]:border-t-2 data-[survol]:border-t-primary">
+                        <td className="px-1 py-1.5">{poignee(r.key, `la section ${r.titre || "sans titre"}`)}</td>
+                        <td colSpan={voirMarges ? 9 : 8} className="px-2 py-1.5">
+                          <ChampSection
+                            section={r}
+                            onChange={(titre) => setRangs((rs) => rs.map((x) => (x.key === r.key ? { ...r, titre } : x)))}
+                            onSupprimer={() => setRangs((rs) => rs.filter((x) => x.key !== r.key))}
+                          />
+                        </td>
+                        <td />
+                      </tr>
+                    );
+                  }
+                  const l = r;
                   const alerte = alerteStock(l);
                   const ml = montants(l);
                   const m = l.type === "PIECE" && l.prixAchatHT !== undefined ? round2(ml.totalHT - l.prixAchatHT * num(l.quantite)) : null;
+                  const finSection = sections.fin.get(l.key);
+                  const totalSection = finSection ? sections.totaux.get(finSection) : undefined;
                   return (
-                    <tr key={l.key} className="border-b align-top">
+                    <Fragment key={l.key}>
+                    <tr {...propsRang(l.key)} className="border-b align-top data-[survol]:border-t-2 data-[survol]:border-t-primary">
+                      <td className="px-1 py-1.5">{poignee(l.key, l.designation || "la ligne")}</td>
                       <td className="px-2 py-2 text-xs text-muted-foreground">{TYPE_LABEL[l.type]}</td>
                       <td className="px-2 py-1.5">
                         <Input aria-label="Désignation" value={l.designation} maxLength={200} onChange={(e) => maj(l.key, { designation: e.target.value })} />
@@ -625,6 +676,19 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
                         </Button>
                       </td>
                     </tr>
+                    {totalSection && (
+                      <tr className="border-b-2 border-foreground">
+                        <td colSpan={8} className="px-2 py-2 text-right text-sm font-semibold">
+                          Total {totalSection.titre.trim() || "de la section"}
+                        </td>
+                        <td className="px-2 py-2 text-right font-semibold tabular-nums">
+                          {formatEUR(totalSection.totalTTC)}
+                          <p className="text-[11px] font-normal leading-tight text-muted-foreground">{formatEUR(totalSection.totalHT)} HT</p>
+                        </td>
+                        <td colSpan={voirMarges ? 2 : 1} />
+                      </tr>
+                    )}
+                    </Fragment>
                   );
                 })}
               </tbody>
