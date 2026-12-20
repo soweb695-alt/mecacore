@@ -189,3 +189,15 @@ export const categorieUpdateSchema = z.object({
   libelle: z.string().trim().min(2, "Libellé trop court").max(60, "60 caractères maximum").optional(),
   deplacer: z.enum(["haut", "bas"]).optional(),
 });
+
+/**
+ * Compte Google du garage (envoi des e-mails) : adresse Gmail (ou Google Workspace) et mot de passe d'application
+ * Google (16 lettres). Google vérifie l'ensemble à l'enregistrement.
+ */
+export const gmailSchema = z.object({
+  adresse: z.string().trim().toLowerCase().email("Adresse e-mail invalide").max(120),
+  motDePasse: z
+    .string()
+    .transform((v) => v.replace(/\s+/g, ""))
+    .refine((v) => /^[a-zA-Z]{16}$/.test(v), "Le mot de passe d'application Google fait 16 lettres"),
+});

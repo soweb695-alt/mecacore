@@ -41,6 +41,6 @@ describe("e-mails de plusieurs garages", () => {
     expect(etat.compte).toMatchObject({ ok: true, restreint: true });
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ messageId: "<abc@smtp-relay.mailin.fr>" }) });
     const r = (await (await testBrevo(req({ destinataire: "moi@garage.fr" }), ctx)).json()).data;
-    expect(r).toMatchObject({ ok: true, expediteur: "garage@example.com", suivi: "Brevo <abc@smtp-relay.mailin.fr>" });
+    expect(r).toMatchObject({ ok: true, expediteur: "garage@example.com", suivi: "Réf. <abc@smtp-relay.mailin.fr>" });
   });
 });

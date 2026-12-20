@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BanqueForm } from "@/components/parametres/banque-form";
 import { BrevoConnexion } from "@/components/parametres/brevo-connexion";
+import { GmailConnexion } from "@/components/parametres/gmail-connexion";
 import { GarageForm } from "@/components/parametres/garage-form";
 import { HorairesForm } from "@/components/parametres/horaires-form";
 import { LogoUpload } from "@/components/parametres/logo-upload";
@@ -43,11 +44,21 @@ export default async function MonGaragePage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Envoi des e-mails (Brevo)</CardTitle>
-            <CardDescription>Devis, bons de livraison, véhicule prêt, rappels et campagnes partent par Brevo. La clé se règle chez l&apos;hébergeur ; l&apos;expéditeur dans Paramètres › Communication.</CardDescription>
+            <CardTitle>Envoi des e-mails</CardTitle>
+            <CardDescription>
+              Devis, factures, bons de livraison, véhicule prêt, rappels et campagnes partent du compte Gmail du garage s&apos;il est renseigné ci-dessous, sinon par Brevo.
+            </CardDescription>
           </CardHeader>
-          <CardContent>
-            <BrevoConnexion manques={manquesBrevo(g?.expediteurEmail)} expediteur={g?.expediteurEmail?.trim() || process.env.BREVO_SENDER_EMAIL?.trim() || null} emailGarage={g?.email ?? ""} />
+          <CardContent className="space-y-6">
+            <section className="space-y-2">
+              <h3 className="text-sm font-semibold">Envoyer avec le compte Gmail du garage (recommandé sans nom de domaine)</h3>
+              <GmailConnexion adresse={g?.gmailAdresse ?? null} />
+            </section>
+            <section className="space-y-2 border-t pt-4">
+              <h3 className="text-sm font-semibold">{g?.gmailAdresse ? "Brevo (non utilisé tant que le compte Gmail est renseigné)" : "Brevo"}</h3>
+              <p className="text-xs text-muted-foreground">La clé se règle chez l&apos;hébergeur ; l&apos;expéditeur dans Paramètres › Communication. L&apos;e-mail de test passe par le mode d&apos;envoi actif.</p>
+              <BrevoConnexion manques={g?.gmailAdresse ? [] : manquesBrevo(g?.expediteurEmail)} expediteur={g?.gmailAdresse ?? (g?.expediteurEmail?.trim() || process.env.BREVO_SENDER_EMAIL?.trim() || null)} emailGarage={g?.email ?? ""} />
+            </section>
           </CardContent>
         </Card>
         <Card>

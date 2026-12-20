@@ -1,7 +1,9 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
+import { dechiffrer } from "@/lib/chiffrement";
 import { envoyerEmailBrevo } from "@/lib/integrations/brevo";
+import { envoyerEmailGmail } from "@/lib/integrations/gmail";
 import { envoyerSmsPartner } from "@/lib/integrations/sms-partner";
 import { garageCourant } from "@/lib/tenant";
 
@@ -42,8 +44,8 @@ async function verifierConsentement(e: Envoi): Promise<boolean> {
 async function finaliser(cle: string, r: { ok: boolean; simulation?: boolean; erreur?: string; messageId?: string }) {
   await db.messageLog.update({
     where: { cle },
-    // Envoi accepté : l'identifiant Brevo est gardé (à retrouver dans Brevo › Logs transactionnels).
-    data: { statut: r.ok ? "ENVOYE" : r.simulation ? "IGNORE" : "ECHEC", erreur: r.ok ? (r.messageId ? `Brevo ${r.messageId}` : null) : (r.erreur ?? null) },
+    // Envoi accepté : l'identifiant du message est gardé (Brevo › Logs transactionnels, ou « Messages envoyés » de Gmail).
+    data: { statut: r.ok ? "ENVOYE" : r.simulation ? "IGNORE" : "ECHEC", erreur: r.ok ? (r.messageId ? `Réf. ${r.messageId}` : null) : (r.erreur ?? null) },
   });
 }
 
@@ -54,8 +56,23 @@ export async function envoyerEmail(e: Envoi & { subject: string; html: string; a
   if (!(await reserver(e, "EMAIL", e.subject))) return "deja";
   // Expéditeur : Paramètres › Communication (nom et adresse), sinon nom du garage et adresse de l'hébergeur.
   // Les réponses du client arrivent sur l'e-mail du garage (« Mon Garage »).
-  const g = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { nomGarage: true, email: true, expediteurNom: true, expediteurEmail: true } });
-  const r = await envoyerEmailBrevo({
+  const g = await db.parametreGarage.findUnique({
+    where: { tenantId: await garageCourant() },
+    select: { nomGarage: true, email: true, expediteurNom: true, expediteurEmail: true, gmailAdresse: true, gmailMotDePasse: true },
+  });
+  // Compte Gmail du garage configuré (Mon Garage › Envoi des e-mails) : envoi par Gmail ; sinon par Brevo.
+  const gmail = g?.gmailAdresse ? dechiffrer(g.gmailMotDePasse) : null;
+  if (g?.gmailAdresse && !gmail) {
+    const r = { ok: false, erreur: "Gmail : mot de passe d'application illisible, ressaisissez-le dans Mon Garage › Envoi des e-mails" };
+    await finaliser(e.cle, r);
+    return "echec";
+  }
+  const r = gmail
+    ? await envoyerEmailGmail(
+        { adresse: g!.gmailAdresse!, motDePasse: gmail },
+        { to: e.destinataire, subject: e.subject, html: e.html, attachments: e.attachments, headers: e.headers, nomExpediteur: g?.expediteurNom?.trim() || g?.nomGarage, repondreA: g?.email || undefined },
+      )
+    : await envoyerEmailBrevo({
     to: e.destinataire,
     subject: e.subject,
     html: e.html,

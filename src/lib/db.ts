@@ -30,7 +30,7 @@ function creerBase() {
   // Le logo (jusqu'à 1 Mo) n'est lu que lorsqu'on le demande explicitement (`select: { logoData: true }`).
   return new PrismaClient({
     adapter,
-    omit: { parametreGarage: { logoData: true }, ficheControle: { examinantSignature: true, responsableSignature: true }, photoOR: { data: true }, ordreReparation: { signatureData: true } },
+    omit: { parametreGarage: { logoData: true, gmailMotDePasse: true }, ficheControle: { examinantSignature: true, responsableSignature: true }, photoOR: { data: true }, ordreReparation: { signatureData: true } },
     log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });
 }
