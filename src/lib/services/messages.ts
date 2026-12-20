@@ -39,10 +39,11 @@ async function verifierConsentement(e: Envoi): Promise<boolean> {
   return !!c?.marketingOptIn && !c.anonymiseLe;
 }
 
-async function finaliser(cle: string, r: { ok: boolean; simulation?: boolean; erreur?: string }) {
+async function finaliser(cle: string, r: { ok: boolean; simulation?: boolean; erreur?: string; messageId?: string }) {
   await db.messageLog.update({
     where: { cle },
-    data: { statut: r.ok ? "ENVOYE" : r.simulation ? "IGNORE" : "ECHEC", erreur: r.erreur ?? null },
+    // Envoi accepté : l'identifiant Brevo est gardé (à retrouver dans Brevo › Logs transactionnels).
+    data: { statut: r.ok ? "ENVOYE" : r.simulation ? "IGNORE" : "ECHEC", erreur: r.ok ? (r.messageId ? `Brevo ${r.messageId}` : null) : (r.erreur ?? null) },
   });
 }
 
