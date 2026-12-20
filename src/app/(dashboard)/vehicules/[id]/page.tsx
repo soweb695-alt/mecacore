@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
+import { ProprietairesVehicule } from "@/components/clients/proprietaires-vehicule";
 import { VehiculeForm } from "@/components/clients/vehicule-form";
 import { FormDialog } from "@/components/forms/form-dialog";
 import { HistoriqueDevisTable, HistoriqueFacturesTable } from "@/components/clients/fiches-columns";
@@ -11,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/db";
 import { dateFR, nomClient } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { listerProprietaires } from "@/lib/services/proprietaires";
 import { requirePage } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +32,7 @@ export default async function FicheVehicule({ params }: { params: Promise<{ id: 
     },
   });
   if (!v) notFound();
+  const proprietaires = await listerProprietaires(v.id);
   const factures = v.devis.flatMap((d) => (d.facture ? [d.facture] : []));
   const voirDevis = can(user, "read", "devis");
   const voirFactures = can(user, "read", "facture");
@@ -80,18 +83,6 @@ export default async function FicheVehicule({ params }: { params: Promise<{ id: 
       />
       <dl className="mb-6 flex flex-wrap gap-x-10 gap-y-3 border-b pb-4 text-sm">
         <div>
-          <dt className="text-muted-foreground">Client associé</dt>
-          <dd className="text-base font-medium">
-            {v.client ? (
-              <Link href={`/clients/${v.client.id}`} className="hover:underline">
-                {nomClient(v.client)}
-              </Link>
-            ) : (
-              "Aucun : associez-en un avec « Modifier »"
-            )}
-          </dd>
-        </div>
-        <div>
           <dt className="text-muted-foreground">Kilométrage</dt>
           <dd className="text-base font-medium tabular-nums">{v.kilometrage != null ? `${v.kilometrage.toLocaleString("fr-FR")} km` : "–"}</dd>
         </div>
@@ -100,6 +91,20 @@ export default async function FicheVehicule({ params }: { params: Promise<{ id: 
           <dd className="text-base font-medium">{v.prochainCT ? dateFR(v.prochainCT) : "–"}</dd>
         </div>
       </dl>
+
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>Propriétaires</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ProprietairesVehicule
+            vehiculeId={v.id}
+            proprietaires={proprietaires.map((p) => ({ ...p, depuis: p.depuis.toISOString(), jusquAu: p.jusquAu?.toISOString() ?? null }))}
+            peutModifier={can(user, "update", "vehicule")}
+            peutModifierClient={can(user, "update", "client")}
+          />
+        </CardContent>
+      </Card>
 
       {voirDevis && (
         <Card className="mb-4">

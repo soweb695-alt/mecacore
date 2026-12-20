@@ -103,6 +103,7 @@ export default async function OrdresPage({ searchParams }: { searchParams: Promi
             technicien: o.user?.firstName ?? null,
             statut: o.statut,
             fiche: o.fiche ? (o.fiche.statut === "TRANSMISE" || o.fiche.statut === "TRAITEE" ? o.fiche.statut : "EN_COURS") : null,
+            devisModifie: !!o.devisModifieLe,
             date: (magasin ? o.updatedAt : o.createdAt).toISOString(),
             kilometrage: o.kilometrage,
             ...(magasin

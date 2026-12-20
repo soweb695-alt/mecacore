@@ -235,7 +235,8 @@ model Client {
   bonsLivraison BonLivraison[]
   retours       RetourPiece[]
 
-  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  garage            Garage                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  vehiculesPossedes ProprietaireVehicule[]
 
   @@unique([tenantId, refExterne])
   @@index([lastName])
@@ -261,9 +262,10 @@ model Vehicule {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  client     Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  devis      Devis[]
-  rendezVous RendezVous[]
+  client        Client?                @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  devis         Devis[]
+  proprietaires ProprietaireVehicule[]
+  rendezVous    RendezVous[]
 
   garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -414,21 +416,23 @@ model LigneDevis {
 }
 
 model OrdreReparation {
-  id            String      @id @default(cuid())
+  id             String      @id @default(cuid())
   /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
-  tenantId      String      @default(dbgenerated())
-  numero        String
-  devisId       String      @unique
-  userId        String?
-  statut        StatutOrdre @default(EN_ATTENTE_SIGNATURE)
-  signatureUrl  String?
+  tenantId       String      @default(dbgenerated())
+  numero         String
+  devisId        String      @unique
+  userId         String?
+  statut         StatutOrdre @default(EN_ATTENTE_SIGNATURE)
+  signatureUrl   String?
   /// Signature du client (PNG), enregistrée en base. Null : ancienne signature du stockage de fichiers.
-  signatureData Bytes?
-  signeLe       DateTime?
+  signatureData  Bytes?
+  signeLe        DateTime?
   /// Kilométrage relevé par l'atelier en terminant l'OR (repris sur la facture).
-  kilometrage   Int?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  /// Devis modifié après la validation : signalé à l'atelier (badge « Devis modifié ») jusqu'à ce qu'il en prenne connaissance.
+  devisModifieLe DateTime?
+  kilometrage    Int?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   devis     Devis          @relation(fields: [devisId], references: [id], onDelete: Restrict)
   user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -595,6 +599,9 @@ model Facture {
   /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
   tenantId             String        @default(dbgenerated())
   /// Attribué à l'émission : un brouillon n'a pas de numéro (numérotation continue, sans trou).
+  /// Coordonnées du client figées à l'émission ({ nom, adresse, email, siret, tvaNumber }) : une facture émise ne
+  /// change plus si la fiche du client est modifiée ensuite. Null : brouillon (coordonnées actuelles du client).
+  clientFige           Json?
   numero               String?
   devisId              String?       @unique
   userId               String?
@@ -1065,39 +1072,40 @@ model Garage {
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
-  users              User[]
-  clients            Client[]
-  vehicules          Vehicule[]
-  pieces             Piece[]
-  pieceImages        PieceImage[]
-  deviss             Devis[]
-  ligneDeviss        LigneDevis[]
-  ordreReparations   OrdreReparation[]
-  tacheORs           TacheOR[]
-  photoORs           PhotoOR[]
-  pointages          Pointage[]
-  bonCommandes       BonCommande[]
-  ligneBonCommandes  LigneBonCommande[]
-  bonLivraisons      BonLivraison[]
-  ligneBonLivraisons LigneBonLivraison[]
-  factures           Facture[]
-  ligneFactures      LigneFacture[]
-  paiements          Paiement[]
-  rendezVouss        RendezVous[]
-  tarifs             Tarif[]
-  tarifPieces        TarifPiece[]
-  relanceFactures    RelanceFacture[]
-  messageLogs        MessageLog[]
-  campagnes          Campagne[]
-  parametres         ParametreGarage?
-  compteurs          Compteur[]
-  categorieControles CategorieControle[]
-  pointControles     PointControle[]
-  ficheControles     FicheControle[]
-  pointFiches        PointFiche[]
-  retourPieces       RetourPiece[]
-  sortiesStock       SortieStock[]
-  categoriePieces    CategoriePiece[]
+  users                  User[]
+  clients                Client[]
+  vehicules              Vehicule[]
+  pieces                 Piece[]
+  pieceImages            PieceImage[]
+  deviss                 Devis[]
+  ligneDeviss            LigneDevis[]
+  ordreReparations       OrdreReparation[]
+  tacheORs               TacheOR[]
+  photoORs               PhotoOR[]
+  pointages              Pointage[]
+  bonCommandes           BonCommande[]
+  ligneBonCommandes      LigneBonCommande[]
+  bonLivraisons          BonLivraison[]
+  ligneBonLivraisons     LigneBonLivraison[]
+  factures               Facture[]
+  ligneFactures          LigneFacture[]
+  paiements              Paiement[]
+  rendezVouss            RendezVous[]
+  tarifs                 Tarif[]
+  tarifPieces            TarifPiece[]
+  relanceFactures        RelanceFacture[]
+  messageLogs            MessageLog[]
+  campagnes              Campagne[]
+  parametres             ParametreGarage?
+  compteurs              Compteur[]
+  categorieControles     CategorieControle[]
+  pointControles         PointControle[]
+  ficheControles         FicheControle[]
+  pointFiches            PointFiche[]
+  proprietairesVehicules ProprietaireVehicule[]
+  retourPieces           RetourPiece[]
+  sortiesStock           SortieStock[]
+  categoriePieces        CategoriePiece[]
 
   @@index([statut])
 }
@@ -1160,4 +1168,26 @@ model SortieStock {
 
   @@index([tenantId, createdAt])
   @@index([pieceId])
+}
+
+/// Propriétaires d'un véhicule : plusieurs à la fois (couple, société et conducteur…) et historique des anciens
+/// (`jusquAu` renseigné). `Vehicule.clientId` garde le propriétaire principal (le premier des propriétaires actuels).
+model ProprietaireVehicule {
+  id         String    @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId   String    @default(dbgenerated())
+  vehiculeId String
+  clientId   String
+  depuis     DateTime  @default(now())
+  /// Null : propriétaire actuel. Renseigné : ancien propriétaire (véhicule vendu ou propriétaire retiré).
+  jusquAu    DateTime?
+
+  vehicule Vehicule @relation(fields: [vehiculeId], references: [id], onDelete: Cascade)
+  client   Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([vehiculeId])
+  @@index([clientId])
+  @@index([tenantId])
 }

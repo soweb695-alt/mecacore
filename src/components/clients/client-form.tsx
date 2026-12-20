@@ -3,9 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { SearchPicker } from "@/components/devis/search-picker";
+import { AdresseInput } from "@/components/forms/adresse-input";
 import { Field } from "@/components/forms/field";
 import { SubmitButton, useCloseDialog } from "@/components/forms/form-dialog";
 import { Button } from "@/components/ui/button";
@@ -156,7 +157,7 @@ export function ClientForm({
         </Field>
       </div>
       <Field label="Adresse" htmlFor="address" error={errors.address?.message}>
-        <Input id="address" autoComplete="street-address" {...register("address")} />
+        <Controller control={control} name="address" render={({ field }) => <AdresseInput id="address" value={field.value ?? ""} onChange={field.onChange} invalide={!!errors.address} />} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Délai de paiement (jours)" htmlFor="paymentTerms" error={errors.paymentTerms?.message}>

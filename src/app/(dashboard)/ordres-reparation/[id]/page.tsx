@@ -1,9 +1,11 @@
+import { ModifierClientButton } from "@/components/clients/modifier-client-button";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ClipboardCheck, FileDown, Printer } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { AssignMecanicien } from "@/components/or/assign-mecanicien";
 import { FicheControle } from "@/components/or/fiche-controle";
+import { DevisModifie } from "@/components/or/devis-modifie";
 import { OrdreTablette } from "@/components/or/ordre-tablette";
 import { EnvoiEmailButton } from "@/components/envoi-email-button";
 import { PageHeader } from "@/components/page-header";
@@ -25,7 +27,7 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
   const o = await db.ordreReparation.findUnique({
     where: { id },
     select: {
-      id: true, numero: true, statut: true, userId: true, signatureUrl: true, devisId: true, kilometrage: true,
+      id: true, numero: true, statut: true, userId: true, signatureUrl: true, devisId: true, kilometrage: true, devisModifieLe: true,
       taches: { orderBy: { position: "asc" }, select: { id: true, designation: true, dureeHeures: true, terminee: true } },
       photos: { orderBy: { createdAt: "asc" }, select: { id: true, url: true } },
       devis: {
@@ -35,7 +37,7 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
           // Lignes sans prix : pièces à monter par prestation (atelier).
           lignes: { orderBy: { position: "asc" }, select: { type: true, designation: true, quantite: true, composition: true, piece: { select: { reference: true } } } },
           facture: { select: { id: true, statut: true, numero: true } },
-          client: { select: { type: true, firstName: true, lastName: true, companyName: true, email: true } },
+          client: { select: { id: true, type: true, firstName: true, lastName: true, companyName: true, email: true } },
           vehicule: { select: { marque: true, modele: true, immatriculation: true, motorisation: true, kilometrage: true } },
         },
       },
@@ -67,7 +69,12 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
             <StatusBadge tone={TONE_ORDRE[o.statut]}>{LABELS.statutOrdre[o.statut]}</StatusBadge>
           </span>
         }
-        description={`${o.numero} · ${nomClient(o.devis.client)}${v?.motorisation ? ` · ${v.motorisation}` : ""}${o.kilometrage != null ? ` · ${o.kilometrage.toLocaleString("fr-FR")} km` : ""}`}
+        description={
+          <>
+            {`${o.numero} · ${nomClient(o.devis.client)}${v?.motorisation ? ` · ${v.motorisation}` : ""}${o.kilometrage != null ? ` · ${o.kilometrage.toLocaleString("fr-FR")} km` : ""}`}
+            {can(user, "update", "client") && <ModifierClientButton clientId={o.devis.client.id} size="xs" />}
+          </>
+        }
         actions={
           mecano ? (
             <>
@@ -126,6 +133,7 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
         }
       />
       <div className="max-w-4xl space-y-4">
+        {o.devisModifieLe && <DevisModifie ordreId={o.id} le={o.devisModifieLe.toISOString()} peutConfirmer={can(user, "update", "ordre", o.userId)} />}
         <OrdreTablette
           ordreId={o.id}
           statut={o.statut}

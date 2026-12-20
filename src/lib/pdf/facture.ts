@@ -1,6 +1,6 @@
+import { coordonneesFacture } from "@/lib/client-fige";
 import "server-only";
 import { db } from "@/lib/db";
-import { nomClient } from "@/lib/format";
 import { round2 } from "@/lib/money";
 import { genererPdf } from "@/lib/pdf/document";
 import { garagePdf, lignesPdf, remiseProTotal, vehiculePdf } from "@/lib/pdf/lignes";
@@ -21,7 +21,8 @@ export async function pdfFacture(id: string): Promise<{ nom: string; pdf: Uint8A
     dateEmission: f.dateEmission,
     dateSecondaire: { label: "Échéance", date: f.dateEcheance },
     garage,
-    client: { nom: nomClient(f.client), adresse: f.client.address, email: f.client.email, siret: f.client.siret },
+    // Coordonnées figées à l'émission (une facture émise ne change plus si la fiche du client est modifiée).
+    client: (({ nom, adresse, email, siret }) => ({ nom, adresse, email, siret }))(coordonneesFacture(f)),
     vehicule: vehiculePdf(f.devis?.vehicule, f.kilometrage ?? f.devis?.kilometrage),
     lignes: await lignesPdf(f.lignes, garage.affichageRemise, { sections: true }),
     // Remise PRO : par ligne (taux sous chaque pièce), dans les totaux, ou masquée (Paramètres › Facturation).

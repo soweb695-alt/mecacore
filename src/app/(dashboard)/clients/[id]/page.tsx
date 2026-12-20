@@ -38,6 +38,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
     where: { id },
     include: {
       vehicules: { orderBy: { immatriculation: "asc" } },
+      vehiculesPossedes: { orderBy: { depuis: "desc" }, include: { vehicule: true } },
       devis: { orderBy: { dateCreation: "desc" }, take: 8, select: { id: true, numero: true, statut: true, totalTTC: true, dateCreation: true } },
       factures: { orderBy: { dateEmission: "desc" }, take: 8, select: { id: true, numero: true, statut: true, totalTTC: true, dateEmission: true } },
       messages: { orderBy: { envoyeLe: "desc" }, take: 10 },
@@ -46,6 +47,12 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   if (!client) notFound();
 
   const nom = nomClient(client);
+  // Véhicules actuels : propriétaire principal ou co-propriétaire ; anciens : vendus ou propriétaire retiré.
+  const actuelsIds = new Set([...client.vehicules.map((v) => v.id), ...client.vehiculesPossedes.filter((p) => !p.jusquAu).map((p) => p.vehiculeId)]);
+  const vehiculesActuels = [...client.vehicules, ...client.vehiculesPossedes.filter((p) => !p.jusquAu).map((p) => p.vehicule)]
+    .filter((v, i, l) => l.findIndex((x) => x.id === v.id) === i)
+    .sort((a, b) => a.immatriculation.localeCompare(b.immatriculation));
+  const anciensVehicules = client.vehiculesPossedes.filter((p) => p.jusquAu && !actuelsIds.has(p.vehiculeId)).filter((p, i, l) => l.findIndex((x) => x.vehiculeId === p.vehiculeId) === i);
   const anonymise = !!client.anonymiseLe;
   const retours = can(user, "read", "retour") ? await db.retourPiece.count({ where: { clientId: client.id } }) : null;
 
@@ -128,7 +135,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
             <CardContent>
               <VehiculesClientTable
                 modifier={can(user, "update", "vehicule") ? { clientId: client.id, clientNom: nom } : null}
-                rows={client.vehicules.map((v) => ({
+                rows={vehiculesActuels.map((v) => ({
                   id: v.id,
                   immatriculation: v.immatriculation,
                   vehicule: `${v.marque} ${v.modele}${v.annee ? ` (${v.annee})` : ""}`,
@@ -136,6 +143,23 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                   formulaire: { ...v, vin: v.vin ?? "", motorisation: v.motorisation ?? "", prochainCT: v.prochainCT ? v.prochainCT.toISOString().slice(0, 10) : "" },
                 }))}
               />
+              {anciensVehicules.length > 0 && (
+                <div className="mt-4 border-t pt-3">
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Anciens véhicules</p>
+                  <ul className="space-y-1 text-sm">
+                    {anciensVehicules.map((p) => (
+                      <li key={p.id} className="flex flex-wrap justify-between gap-2">
+                        <Link href={`/vehicules/${p.vehiculeId}`} className="hover:underline">
+                          <b>{p.vehicule.immatriculation}</b> · {p.vehicule.marque} {p.vehicule.modele}
+                        </Link>
+                        <span className="text-xs text-muted-foreground">
+                          propriétaire du {dateFR(p.depuis)} au {dateFR(p.jusquAu)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </CardContent>
           </Card>
 

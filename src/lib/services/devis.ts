@@ -7,6 +7,8 @@ import { titreSection } from "@/lib/sections";
 import { calculerTotaux, colonnesRemiseGlobale, lireRemiseGlobale, prixLigne, prixUnitaireTTC } from "@/lib/money";
 import { prochainNumero } from "@/lib/numbering";
 import { verifierReapprovisionnement } from "@/lib/services/reappro";
+import { synchroniserBrouillonDevisTx } from "@/lib/services/factures";
+import { ajouterProprietaireTx, estProprietaire, nbProprietaires } from "@/lib/services/proprietaires";
 import { enregistrerRdvTx } from "@/lib/services/rdv";
 import { canSeeMargins, type PermissionUser } from "@/lib/permissions";
 import type { DevisInput } from "@/lib/validators/devis";
@@ -122,16 +124,17 @@ async function preparer(tx: Tx, input: DevisInput) {
   const client = await tx.client.findUnique({ where: { id: input.clientId } });
   if (!client || client.anonymiseLe || !client.isActive) throw new ApiError(400, "Client introuvable", "CLIENT_INTROUVABLE");
   if (input.vehiculeId) {
-    const v = await tx.vehicule.findUnique({ where: { id: input.vehiculeId }, select: { clientId: true } });
+    const v = await tx.vehicule.findUnique({ where: { id: input.vehiculeId }, select: { id: true } });
     if (!v) throw new ApiError(400, "Véhicule introuvable", "VEHICULE_INVALIDE");
-    if (v.clientId && v.clientId !== client.id) {
-      throw new ApiError(400, "Ce véhicule est associé à un autre client. Changez son propriétaire depuis la fiche du véhicule.", "VEHICULE_INVALIDE");
+    const sansProprietaire = (await nbProprietaires(tx, v.id)) === 0;
+    if (!sansProprietaire && !(await estProprietaire(tx, v.id, client.id))) {
+      throw new ApiError(400, "Ce client n'est pas propriétaire de ce véhicule. Ajoutez-le comme propriétaire depuis la fiche du véhicule.", "VEHICULE_INVALIDE");
     }
-    // Véhicule sans propriétaire : le client du devis lui est associé. Kilométrage et date de CT sont mis à jour si saisis.
+    // Véhicule sans propriétaire : le client du devis en devient propriétaire. Kilométrage et date de CT sont mis à jour si saisis.
+    if (sansProprietaire) await ajouterProprietaireTx(tx, v.id, client.id);
     await tx.vehicule.update({
       where: { id: input.vehiculeId },
       data: {
-        ...(v.clientId ? {} : { clientId: client.id }),
         ...(input.kilometrage != null ? { kilometrage: input.kilometrage } : {}),
         ...(input.prochainCT ? { prochainCT: new Date(`${input.prochainCT}T12:00:00Z`) } : {}),
       },
@@ -206,7 +209,8 @@ export async function modifierDevis(id: string, input: DevisInput) {
   return db.$transaction(async (tx) => {
     const existant = await tx.devis.findUnique({ where: { id }, select: { statut: true } });
     if (!existant) throw new ApiError(404, "Devis introuvable", "INTROUVABLE");
-    if (existant.statut !== "ENVOYE" && existant.statut !== "BROUILLON") throw new ApiError(409, "Un devis validé ou rejeté ne peut plus être modifié", "STATUT_INVALIDE");
+    if (existant.statut === "VALIDE") return modifierDevisValideTx(tx, id, input);
+    if (existant.statut !== "ENVOYE" && existant.statut !== "BROUILLON") throw new ApiError(409, "Un devis rejeté ne peut plus être modifié", "STATUT_INVALIDE");
     const { totaux, remisePro, compos, penuries } = await preparer(tx, input);
     await tx.ligneDevis.deleteMany({ where: { devisId: id } });
     await tx.devis.update({
@@ -228,6 +232,78 @@ export async function modifierDevis(id: string, input: DevisInput) {
     const { statut } = await tx.devis.findUniqueOrThrow({ where: { id }, select: { statut: true } });
     return { id, statut, penuries };
   });
+}
+
+/**
+ * Modification d'un devis DÉJÀ VALIDÉ, possible tant que sa facture n'est pas émise :
+ *  - le stock est réajusté de l'écart (pièce retirée : remise en stock ; pièce ajoutée : sortie, même en négatif) ;
+ *  - Pièces à commander : ajout des pièces passées au seuil ; une pièce dont le besoin baisse et qui n'est plus au
+ *    seuil est retirée des commandes automatiques encore « en attente » (rien de réceptionné) ;
+ *  - OR : tâches reconstruites (celles déjà cochées gardent leur état) et badge « Devis modifié » pour l'atelier ;
+ *    bon de livraison (devis de pièces) mis à jour tant qu'il n'est pas livré ; facture brouillon mise à jour.
+ * Le type de devis, le client et le véhicule ne changent pas (rendez-vous, OR et bon de livraison y sont liés).
+ */
+async function modifierDevisValideTx(tx: Tx, id: string, input: DevisInput) {
+  const avant = await tx.devis.findUniqueOrThrow({
+    where: { id },
+    include: { lignes: true, facture: { select: { id: true, statut: true, numero: true } }, ordre: { include: { taches: true } }, bonLivraison: true },
+  });
+  if (avant.facture && avant.facture.statut !== "BROUILLON") throw new ApiError(409, "La facture de ce devis est émise : il ne peut plus être modifié", "DEJA_FACTURE");
+  if (input.type !== avant.type) throw new ApiError(400, "Le type d'un devis validé ne peut pas changer", "TYPE_FIGE");
+  if (input.clientId !== avant.clientId || (input.vehiculeId ?? null) !== avant.vehiculeId) throw new ApiError(400, "Le client et le véhicule d'un devis validé ne peuvent pas changer", "CLIENT_FIGE");
+  if (avant.bonLivraison && (avant.bonLivraison.statut === "LIVREE" || avant.bonLivraison.factureId)) throw new ApiError(409, "Le bon de livraison de ce devis est déjà livré ou facturé", "BL_LIVRE");
+  if (avant.ordre?.statut === "FACTURE") throw new ApiError(409, "L'ordre de réparation est déjà facturé", "DEJA_FACTURE");
+
+  const { totaux, remisePro, compos } = await preparer(tx, input);
+  const anciennes = quantitesParPiece(avant.lignes.map((l) => ({ type: l.type, pieceId: l.pieceId, quantite: Number(l.quantite), composition: l.composition })));
+  await tx.ligneDevis.deleteMany({ where: { devisId: id } });
+  await tx.devis.update({
+    where: { id },
+    data: { kilometrage: input.kilometrage ?? null, ...(input.priseEnCompteSeuil !== undefined ? { priseEnCompteSeuil: input.priseEnCompteSeuil } : {}), remisePro, ...totaux, lignes: { create: lignesData(input, compos) } },
+  });
+  const nouvelles = await tx.ligneDevis.findMany({ where: { devisId: id }, orderBy: { position: "asc" } });
+  const besoins = quantitesParPiece(nouvelles.map((l) => ({ type: l.type, pieceId: l.pieceId, quantite: Number(l.quantite), composition: l.composition })));
+
+  // Stock : écart entre l'ancien et le nouveau besoin (ordre déterministe : pas d'interblocage).
+  const ecarts = [...new Set([...anciennes.keys(), ...besoins.keys()])]
+    .sort()
+    .map((pieceId) => ({ pieceId, delta: (besoins.get(pieceId) ?? 0) - (anciennes.get(pieceId) ?? 0) }))
+    .filter((e) => e.delta !== 0);
+  for (const e of ecarts) await tx.$executeRaw`UPDATE "Piece" SET stock = stock - ${e.delta}, "updatedAt" = NOW() WHERE id = ${e.pieceId}`;
+  const penuries = (await tx.piece.findMany({ where: { id: { in: ecarts.filter((e) => e.delta > 0).map((e) => e.pieceId) }, stock: { lt: 0 } }, select: { reference: true, nom: true, stock: true } })).map((p) => ({ reference: p.reference, nom: p.nom, demande: 0, disponible: p.stock }));
+
+  // Pièces à commander : ajout des pièces au seuil ; retrait des besoins disparus encore non réceptionnés.
+  const reappro = avant.priseEnCompteSeuil || input.priseEnCompteSeuil ? await verifierReapprovisionnement(tx, ecarts.filter((e) => e.delta > 0).map((e) => e.pieceId)) : [];
+  for (const e of ecarts.filter((x) => x.delta < 0)) {
+    const p = await tx.piece.findUniqueOrThrow({ where: { id: e.pieceId }, select: { stock: true, seuilAlerte: true, alerteActive: true } });
+    if (p.alerteActive && p.seuilAlerte > 0 && p.stock <= p.seuilAlerte) continue; // toujours à commander
+    const lignes = await tx.ligneBonCommande.findMany({ where: { pieceId: e.pieceId, quantiteRecue: 0, bonCommande: { statut: "EN_ATTENTE", automatique: true } }, select: { id: true, bonCommandeId: true } });
+    for (const l of lignes) {
+      await tx.ligneBonCommande.delete({ where: { id: l.id } });
+      if ((await tx.ligneBonCommande.count({ where: { bonCommandeId: l.bonCommandeId } })) === 0) await tx.bonCommande.delete({ where: { id: l.bonCommandeId } });
+    }
+  }
+
+  // OR : tâches reconstruites, l'état « terminée » suit la désignation ; l'atelier est prévenu.
+  if (avant.ordre) {
+    const faites = new Set(avant.ordre.taches.filter((t) => t.terminee).map((t) => t.designation.trim().toLowerCase()));
+    const taches = nouvelles
+      .filter((l) => l.type === "MAIN_OEUVRE" || l.type === "FORFAIT")
+      .map((l, i) => ({ ordreId: avant.ordre!.id, designation: l.designation, dureeHeures: l.type === "MAIN_OEUVRE" ? Number(l.quantite) : 0, position: i, terminee: faites.has(l.designation.trim().toLowerCase()) }));
+    await tx.tacheOR.deleteMany({ where: { ordreId: avant.ordre.id } });
+    if (taches.length) await tx.tacheOR.createMany({ data: taches });
+    await tx.ordreReparation.update({ where: { id: avant.ordre.id }, data: { devisModifieLe: new Date() } });
+  }
+  // Bon de livraison (devis de pièces) non livré : lignes reprises.
+  if (avant.bonLivraison) {
+    await tx.ligneBonLivraison.deleteMany({ where: { bonLivraisonId: avant.bonLivraison.id } });
+    const pieces = nouvelles.filter((l) => l.type === "PIECE");
+    if (pieces.length) {
+      await tx.ligneBonLivraison.createMany({ data: pieces.map((l) => ({ bonLivraisonId: avant.bonLivraison!.id, pieceId: l.pieceId, designation: l.designation, quantite: Math.max(1, Math.round(Number(l.quantite))) })) });
+    }
+  }
+  await synchroniserBrouillonDevisTx(tx, id);
+  return { id, statut: "VALIDE" as const, penuries, reappro, modifieApresValidation: true };
 }
 
 export async function rejeterDevis(id: string, motif: string) {

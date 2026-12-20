@@ -5,7 +5,8 @@ import { Loader2 } from "lucide-react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
+import { AdresseInput } from "@/components/forms/adresse-input";
 import { Field } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ export function InscriptionForm({ jeton, email, nomGarage }: { jeton: string; em
   const [erreur, setErreur] = useState<string | null>(null);
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({ resolver: zodResolver(inscriptionInvitationSchema), defaultValues: { jeton, nomGarage } });
@@ -54,6 +56,9 @@ export function InscriptionForm({ jeton, email, nomGarage }: { jeton: string; em
 
   const champ = ([nom, label, aide]: [Champ, string, string?]) => (
     <Field key={nom} label={label} htmlFor={nom} error={errors[nom]?.message} hint={aide}>
+      {nom === "adresse" ? (
+        <Controller control={control} name="adresse" render={({ field }) => <AdresseInput id="adresse" value={field.value ?? ""} onChange={field.onChange} jeton={jeton} invalide={!!errors.adresse} />} />
+      ) : (
       <Input
         id={nom}
         type={nom === "adminMotDePasse" ? "password" : nom === "email" ? "email" : "text"}
@@ -61,6 +66,7 @@ export function InscriptionForm({ jeton, email, nomGarage }: { jeton: string; em
         aria-invalid={!!errors[nom]}
         {...register(nom)}
       />
+      )}
     </Field>
   );
 

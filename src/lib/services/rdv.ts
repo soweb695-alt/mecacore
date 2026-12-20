@@ -1,6 +1,7 @@
 import "server-only";
 import { db, type Tx } from "@/lib/db";
 import { ApiError } from "@/lib/errors";
+import { estProprietaire } from "@/lib/services/proprietaires";
 import { parisVersUtc } from "@/lib/time";
 
 export interface RdvInput {
@@ -35,8 +36,7 @@ export async function enregistrerRdvTx(tx: Tx, input: RdvInput, id?: string) {
     if (!client || !client.isActive || client.anonymiseLe) throw new ApiError(400, "Client introuvable", "CLIENT_INTROUVABLE");
   }
   if (vehiculeId) {
-    const vehicule = await tx.vehicule.findUnique({ where: { id: vehiculeId }, select: { clientId: true } });
-    if (!vehicule || vehicule.clientId !== clientId) throw new ApiError(400, "Ce véhicule n'appartient pas à ce client", "VEHICULE_INVALIDE");
+    if (!(await estProprietaire(tx, vehiculeId, clientId!))) throw new ApiError(400, "Ce véhicule n'appartient pas à ce client", "VEHICULE_INVALIDE");
   }
   const collab = await tx.user.findUnique({ where: { id: input.userId }, select: { isActive: true } });
   if (!collab?.isActive) throw new ApiError(400, "Collaborateur introuvable", "COLLABORATEUR_INVALIDE");

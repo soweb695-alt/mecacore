@@ -14,6 +14,7 @@ import { GET as sortiesPieces } from "@/app/api/sorties/pieces/route";
 import { CAMPAGNES_DEFAUT } from "@/lib/garage-defauts";
 import { rappelsAEnvoyer } from "@/lib/services/rappels";
 import { creerDevis, validerDevis } from "@/lib/services/devis";
+import { ajouterJoursStr, jourParis } from "@/lib/time";
 import { creneau, ligne, resetDb, seedBase, GARAGE_TEST } from "./helpers";
 
 let b: Awaited<ReturnType<typeof seedBase>>;
@@ -48,7 +49,8 @@ describe("rendez-vous rapide", () => {
 
   it("pas de rappel pour un rendez-vous sans client", async () => {
     await db.campagne.createMany({ data: CAMPAGNES_DEFAUT });
-    const demain = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    // Demain à Paris (et non en UTC : autour de minuit, les deux diffèrent).
+    const demain = ajouterJoursStr(jourParis(), 1);
     await rdvPost(req("/api/rendez-vous", "POST", { userId: b.meca.id, debut: `${demain}T09:00`, fin: `${demain}T10:00`, motif: "Sans client" }), ctx());
     await rdvPost(req("/api/rendez-vous", "POST", { userId: b.meca.id, debut: `${demain}T11:00`, fin: `${demain}T12:00`, clientId: b.client.id }), ctx());
     const rappels = await rappelsAEnvoyer();

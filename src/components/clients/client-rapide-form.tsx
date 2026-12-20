@@ -4,23 +4,46 @@ import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { ClientCree } from "@/components/clients/client-form";
+import { AdresseInput } from "@/components/forms/adresse-input";
 import { Field } from "@/components/forms/field";
 import { useParametres } from "@/components/parametres-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/client-api";
-import { clientSchema } from "@/lib/validators/client";
+import { clientSchema, type ClientInput } from "@/lib/validators/client";
 
 /**
  * Nouveau client en quelques secondes (rendez-vous, facture, devis) : particulier (prénom, nom) ou professionnel
  * (société), téléphone et e-mail facultatifs. Le reste (adresse, SIRET, conditions de paiement…) se complète plus
  * tard sur la fiche client.
  */
-export function ClientRapideForm({ onSaved, onCancel, onComplet }: { onSaved: (c: ClientCree) => void; onCancel: () => void; /** Lien « Formulaire complet » (devis). */ onComplet?: () => void }) {
+export function ClientRapideForm({
+  onSaved,
+  onCancel,
+  onComplet,
+  client,
+  avecAdresse = false,
+}: {
+  onSaved: (c: ClientCree) => void;
+  onCancel: () => void;
+  /** Lien « Formulaire complet » (devis). */
+  onComplet?: () => void;
+  /** Modification d'un client existant : ses valeurs actuelles (les champs absents du formulaire sont conservés). */
+  client?: { id: string; valeurs: ClientInput };
+  /** Champ adresse (avec suggestions) : depuis une facture. */
+  avecAdresse?: boolean;
+}) {
   const { delaiPaiementDefaut } = useParametres();
-  const [type, setType] = useState<"PARTICULIER" | "PRO">("PARTICULIER");
-  const [v, setV] = useState({ firstName: "", lastName: "", companyName: "", phone: "", email: "" });
+  const [type, setType] = useState<"PARTICULIER" | "PRO">(client?.valeurs.type ?? "PARTICULIER");
+  const [v, setV] = useState({
+    firstName: client?.valeurs.firstName ?? "",
+    lastName: client?.valeurs.lastName ?? "",
+    companyName: client?.valeurs.companyName ?? "",
+    phone: client?.valeurs.phone ?? "",
+    email: client?.valeurs.email ?? "",
+    address: client?.valeurs.address ?? "",
+  });
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV((x) => ({ ...x, [k]: e.target.value }));
@@ -28,20 +51,16 @@ export function ClientRapideForm({ onSaved, onCancel, onComplet }: { onSaved: (c
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     e.stopPropagation(); // formulaire affiché au-dessus d'un autre formulaire (rendez-vous)
+    const base: ClientInput = client?.valeurs ?? { type, siret: "", tvaNumber: "", address: "", paymentTerms: delaiPaiementDefaut, creditLimit: 0, discountRate: 0, marketingOptIn: false };
     const payload = {
+      ...base,
       type,
-      firstName: type === "PARTICULIER" ? v.firstName : "",
-      lastName: type === "PARTICULIER" ? v.lastName : "",
-      companyName: type === "PRO" ? v.companyName : "",
+      firstName: type === "PARTICULIER" ? v.firstName : (client?.valeurs.firstName ?? ""),
+      lastName: type === "PARTICULIER" ? v.lastName : (client?.valeurs.lastName ?? ""),
+      companyName: type === "PRO" ? v.companyName : (client?.valeurs.companyName ?? ""),
       phone: v.phone,
       email: v.email,
-      siret: "",
-      tvaNumber: "",
-      address: "",
-      paymentTerms: delaiPaiementDefaut,
-      creditLimit: 0,
-      discountRate: 0,
-      marketingOptIn: false,
+      ...(avecAdresse ? { address: v.address } : {}),
     };
     const parsed = clientSchema.safeParse(payload);
     if (!parsed.success) {
@@ -51,9 +70,15 @@ export function ClientRapideForm({ onSaved, onCancel, onComplet }: { onSaved: (c
     setErreurs({});
     setPending(true);
     try {
-      const c = await api<ClientCree>("/api/clients", "POST", parsed.data);
-      toast.success("Client créé");
-      onSaved(c);
+      if (client) {
+        await api(`/api/clients/${client.id}`, "PATCH", parsed.data);
+        toast.success("Client mis à jour");
+        onSaved({ id: client.id, type: parsed.data.type, nom: "", discountRate: parsed.data.discountRate });
+      } else {
+        const c = await api<ClientCree>("/api/clients", "POST", parsed.data);
+        toast.success("Client créé");
+        onSaved(c);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Une erreur est survenue.");
     } finally {
@@ -91,7 +116,12 @@ export function ClientRapideForm({ onSaved, onCancel, onComplet }: { onSaved: (c
           <Input id="cr-email" type="email" autoComplete="off" value={v.email} onChange={set("email")} aria-invalid={!!erreurs.email} />
         </Field>
       </div>
-      <p className="text-xs text-muted-foreground">Adresse, SIRET et conditions de paiement se complètent plus tard sur la fiche du client.</p>
+      {avecAdresse && (
+        <Field label="Adresse" htmlFor="cr-adresse" error={erreurs.address}>
+          <AdresseInput id="cr-adresse" value={v.address} onChange={(a) => setV((x) => ({ ...x, address: a }))} invalide={!!erreurs.address} />
+        </Field>
+      )}
+      <p className="text-xs text-muted-foreground">{avecAdresse ? "SIRET" : "Adresse, SIRET"} et conditions de paiement se complètent sur la fiche du client.</p>
       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
         {onComplet && (
           <button type="button" className="mr-auto text-sm text-link hover:underline" onClick={onComplet}>
@@ -103,7 +133,7 @@ export function ClientRapideForm({ onSaved, onCancel, onComplet }: { onSaved: (c
         </Button>
         <Button type="submit" disabled={pending}>
           {pending && <Loader2 className="animate-spin" aria-hidden />}
-          Créer le client
+          {client ? "Enregistrer" : "Créer le client"}
         </Button>
       </div>
     </form>

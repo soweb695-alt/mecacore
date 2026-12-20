@@ -121,9 +121,10 @@ export function VehiculeForm({
       noValidate
       className="space-y-4"
     >
-      {!imposé && (
+      {vehicule && <p className="text-xs text-muted-foreground">Propriétaires du véhicule : à gérer sur sa fiche (ajouter, retirer, changer de propriétaire).</p>}
+      {!imposé && !vehicule && (
         <div className="space-y-1.5">
-          <span className="text-sm font-medium">Client associé (facultatif)</span>
+          <span className="text-sm font-medium">Propriétaire (facultatif)</span>
           {proprio && (
             <div className="flex items-center justify-between rounded-lg bg-muted px-3 py-2 text-sm">
               <span className="font-medium">{proprio.nom}</span>

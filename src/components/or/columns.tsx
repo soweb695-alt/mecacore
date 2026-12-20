@@ -18,6 +18,8 @@ export interface OrdreRow {
   technicien: string | null;
   statut: keyof typeof LABELS.statutOrdre;
   fiche: "TRANSMISE" | "TRAITEE" | "EN_COURS" | null;
+  /** Devis modifié après validation, pas encore vu par l'atelier. */
+  devisModifie?: boolean;
   date: string;
   kilometrage: number | null;
   /** Onglet « À traiter par le Magasin » : actions possibles (selon les droits). */
@@ -36,9 +38,16 @@ export function colonnesOrdres(magasin: boolean): Colonnes<OrdreRow> {
       accessorKey: "numero",
       header: (ctx) => <EnTete ctx={ctx} titre="N°" />,
       cell: ({ row }) => (
-        <Link href={`/ordres-reparation/${row.original.id}`} className="font-medium hover:underline">
-          {row.original.numero}
-        </Link>
+        <>
+          <Link href={`/ordres-reparation/${row.original.id}`} className="font-medium hover:underline">
+            {row.original.numero}
+          </Link>
+          {row.original.devisModifie && (
+            <StatusBadge tone="warn" className="ml-2">
+              Devis modifié
+            </StatusBadge>
+          )}
+        </>
       ),
     },
     { accessorKey: "vehicule", header: (ctx) => <EnTete ctx={ctx} titre="Véhicule" />, cell: ({ row }) => row.original.vehicule ?? "–" },

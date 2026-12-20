@@ -1,9 +1,9 @@
+import { coordonneesFacture } from "@/lib/client-fige";
 import "server-only";
 import ExcelJS from "exceljs";
 import { APP_NAME } from "@/lib/app";
 import { PDFDocument } from "pdf-lib";
 import { db } from "@/lib/db";
-import { nomClient } from "@/lib/format";
 import { round2 } from "@/lib/money";
 import { pdfFacture } from "@/lib/pdf/facture";
 
@@ -46,8 +46,8 @@ export async function facturesVersXlsx(ids: string[]): Promise<Buffer> {
       numero: f.numero ?? "Brouillon",
       date: f.dateEmission,
       echeance: f.dateEcheance,
-      client: nomClient(f.client),
-      siret: f.client.siret ?? "",
+      client: coordonneesFacture(f).nom,
+      siret: coordonneesFacture(f).siret ?? "",
       devis: f.devis?.numero ?? "",
       immat: f.devis?.vehicule?.immatriculation ?? "",
       km: f.kilometrage ?? "",

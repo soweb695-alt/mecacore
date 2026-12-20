@@ -8,8 +8,9 @@ import { LABELS, StatusBadge, TONE_RDV } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/db";
-import { dansJours, dateLongueFR, eur, heureFR, joursDepuis, nomClient } from "@/lib/format";
+import { dansJours, dateFR, dateLongueFR, eur, heureFR, joursDepuis, nomClient } from "@/lib/format";
 import { can, canSeeMargins } from "@/lib/permissions";
+import { piecesACommander } from "@/lib/services/a-commander";
 import { piecesEnAlerte } from "@/lib/services/pieces";
 import { rappelsAEnvoyer } from "@/lib/services/rappels";
 import { RappelsAEnvoyer } from "@/components/rdv/rappels-a-envoyer";
@@ -52,6 +53,8 @@ export default async function DashboardPage() {
       select: { id: true, numero: true, devis: { select: { facture: { select: { id: true, statut: true } }, vehicule: { select: { marque: true, modele: true, immatriculation: true } } } } },
     }),
   ]);
+  // Pièces à commander : d'abord celles qui manquent pour un client, avec le prochain rendez-vous concerné.
+  const aCommander = can(user, "read", "bonCommande") ? await piecesACommander() : { manquantes: [], autres: [] };
   // Rappels de rendez-vous du jour : jamais envoyés automatiquement, validés ici.
   const rappels = can(user, "create", "message") ? await rappelsAEnvoyer() : [];
   const totalImpaye = impayes.reduce((s, f) => s + Number(f.totalTTC) - Number(f.montantPaye), 0);
@@ -192,6 +195,45 @@ export default async function DashboardPage() {
         </Card>
       </div>
 
+      {(aCommander.manquantes.length > 0 || aCommander.autres.length > 0) && (
+        <Card className="mb-4">
+          <CardHeader className="flex-row items-center justify-between">
+            <CardTitle>Pièces à commander</CardTitle>
+            <Link href="/bons-livraison" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+              Ouvrir les Pièces à commander
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {[
+              { titre: "Manquantes pour un client (stock négatif)", lignes: aCommander.manquantes, ton: "text-destructive", libelle: "il en manque" },
+              { titre: "Autres pièces à commander", lignes: aCommander.autres, ton: "text-muted-foreground", libelle: "à recevoir" },
+            ]
+              .filter((g) => g.lignes.length > 0)
+              .map((g) => (
+                <section key={g.titre}>
+                  <h3 className={cn("mb-1 text-xs font-semibold uppercase tracking-wide", g.ton)}>{g.titre}</h3>
+                  <div className="divide-y">
+                    {g.lignes.map((p) => (
+                      <div key={p.pieceId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
+                        <Link href={`/stock/${p.pieceId}`} className="min-w-0 flex-1 hover:underline">
+                          <b className="font-mono">{p.reference}</b> · {p.nom}
+                        </Link>
+                        <span className="tabular-nums text-muted-foreground">
+                          {g.libelle} : <b className="text-foreground">{p.quantite}</b>
+                          {p.commande ? ` · ${p.commande.numero}` : " · pas encore commandée"}
+                        </span>
+                        <span className={cn("w-full text-xs sm:w-72 sm:text-right", p.rdv ? "font-medium text-warning" : "text-muted-foreground")}>
+                          {p.rdv ? `RDV ${dateFR(p.rdv.debut)} à ${heureFR(p.rdv.debut)}${p.rdv.client ? ` · ${p.rdv.client}` : ""}` : "Aucun rendez-vous"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+          </CardContent>
+        </Card>
+      )}
+
       {can(user, "create", "message") && (
         <Card className="mb-4">
           <CardHeader>
@@ -224,6 +266,7 @@ export default async function DashboardPage() {
               technicien: o.user?.firstName ?? null,
               statut: o.statut,
               fiche: o.fiche ? (o.fiche.statut === "TRANSMISE" || o.fiche.statut === "TRAITEE" ? o.fiche.statut : "EN_COURS") : null,
+            devisModifie: !!o.devisModifieLe,
               date: o.createdAt.toISOString(),
               kilometrage: o.kilometrage,
             }))}

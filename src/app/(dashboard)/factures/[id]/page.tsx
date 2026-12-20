@@ -1,3 +1,4 @@
+import { ModifierClientButton } from "@/components/clients/modifier-client-button";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -59,6 +60,7 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
           description={
             <>
               {nomClient(f.client)}
+              {can(user, "update", "client") && <ModifierClientButton clientId={f.clientId} avecAdresse size="xs" />}
               {f.devis?.ordre && (
                 <>
                   {" "}· préparée à la fin de{" "}
@@ -151,6 +153,9 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
             <Link href={`/clients/${f.clientId}`} className="hover:underline">
               {nomClient(f.client)}
             </Link>{" "}
+            {can(user, "update", "client") && (
+              <ModifierClientButton clientId={f.clientId} avecAdresse size="xs" note="Cette facture est émise : elle garde les coordonnées du client du jour de son émission. La modification vaut pour les prochains documents." />
+            )}{" "}
             · {f.devis ? (
               <>
                 depuis{" "}

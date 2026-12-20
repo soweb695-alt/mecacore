@@ -4,6 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/errors";
 import { ajouterJours, calculerStatutFacture } from "@/lib/facture-statut";
 import { getFactureProvider } from "@/lib/integrations/facture-electronique";
+import { coordonneesClient, coordonneesFacture } from "@/lib/client-fige";
 import { nomClient } from "@/lib/format";
 import { envoyerEmail } from "@/lib/services/messages";
 import { emailRecapImpayes } from "@/lib/messages/templates";
@@ -46,6 +47,12 @@ function totauxEtRemise(totaux: Totaux, opts?: OptionsFacture) {
   };
 }
 
+/** Fige les coordonnées du client sur la facture à son émission (elle ne change plus ensuite). */
+async function figerClient(tx: Tx, factureId: string) {
+  const f = await tx.facture.findUnique({ where: { id: factureId }, select: { client: true } });
+  if (f) await tx.facture.update({ where: { id: factureId }, data: { clientFige: coordonneesClient(f.client) as unknown as Prisma.InputJsonValue } });
+}
+
 type LigneDevisCopiee = Prisma.LigneDevisGetPayload<{ include: { piece: { select: { prixAchatHT: true } } } }>;
 
 /** Ligne de devis recopiée sur la facture (prix d'achat figé pour l'analyse des marges, pièces des forfaits comprises). */
@@ -83,6 +90,33 @@ function totauxAvantRemiseDevis(d: DevisTotaux): Totaux {
 export async function cloturerOrdre(tx: Tx, ordreId: string, userId?: string) {
   await tx.ordreReparation.updateMany({ where: { id: ordreId, statut: "A_TRAITER_MAGASIN" }, data: { statut: "FACTURE" } });
   await tx.ficheControle.updateMany({ where: { ordreId, statut: "TRANSMISE" }, data: { statut: "TRAITEE", traiteeLe: new Date(), traiteeParId: userId ?? null } });
+}
+
+/**
+ * Devis validé puis modifié : sa facture « Brouillon », s'il en a une, reprend les nouvelles lignes et les nouveaux
+ * totaux du devis (une facture émise n'est jamais touchée).
+ */
+export async function synchroniserBrouillonDevisTx(tx: Tx, devisId: string) {
+  const f = await tx.facture.findFirst({ where: { devisId, statut: "BROUILLON" }, select: { id: true } });
+  if (!f) return null;
+  const d = await tx.devis.findUniqueOrThrow({ where: { id: devisId }, include: { lignes: { orderBy: { position: "asc" }, include: { piece: { select: { prixAchatHT: true } } } } } });
+  await tx.ligneFacture.deleteMany({ where: { factureId: f.id } });
+  await tx.facture.update({
+    where: { id: f.id },
+    data: {
+      remisePro: d.remisePro,
+      totalHT: d.totalHT,
+      totalTVA: d.totalTVA,
+      totalTTC: d.totalTTC,
+      remiseGlobaleType: d.remiseGlobaleType,
+      remiseGlobaleBase: d.remiseGlobaleBase,
+      remiseGlobaleValeur: d.remiseGlobaleValeur,
+      remiseGlobaleMontant: d.remiseGlobaleMontant,
+      totalHTAvantRemise: d.totalHTAvantRemise,
+      lignes: { create: d.lignes.map(copieLigneDevis) },
+    },
+  });
+  return f;
 }
 
 /**
@@ -219,6 +253,7 @@ export async function emettreBrouillon(id: string, userId: string) {
     const numero = await prochainNumero(tx, "FACTURE", now);
     const echeance = f.dateEcheance.getTime() > now.getTime() ? f.dateEcheance : ajouterJours(now, f.client.paymentTerms ?? 30);
     await tx.facture.update({ where: { id }, data: { numero, statut: "EMISE", dateEmission: now, dateEcheance: echeance, userId } });
+    await figerClient(tx, id);
     if (f.devis?.ordre) await cloturerOrdre(tx, f.devis.ordre.id, userId);
     return { id, numero };
   });
@@ -254,6 +289,7 @@ export async function creerFactureDepuisDevis(devisId: string, userId?: string, 
         lignes: { create: devis.lignes.map(copieLigneDevis) },
       },
     });
+    if (numero) await figerClient(tx, f.id);
     // Le bon de livraison du devis est rattaché à la facture (il ne pourra plus être regroupé ailleurs).
     if (devis.bonLivraison) await tx.bonLivraison.update({ where: { id: devis.bonLivraison.id }, data: { factureId: f.id } });
     // Brouillon : l'OR est clôturé à l'émission.
@@ -328,6 +364,7 @@ export async function creerFactureDepuisBons(bonLivraisonIds: string[], userId: 
         lignes: { create: lignes.map((l, i) => ({ ...l, ...prixLigne(l), position: i })) },
       },
     });
+    if (numero) await figerClient(tx, f.id);
     const r = await tx.bonLivraison.updateMany({ where: { id: { in: ids }, factureId: null }, data: { factureId: f.id } });
     if (r.count !== ids.length) throw new ApiError(409, "Un bon de livraison vient d'être facturé", "DEJA_FACTURE");
     return f;
@@ -370,7 +407,7 @@ export async function creerFactureManuelle(userId: string, input: { clientId: st
     const echeance = input.dateEcheance ? new Date(`${input.dateEcheance}T12:00:00Z`) : ajouterJours(now, client.paymentTerms ?? 30);
     const remisePro = client.type === "PRO" ? Number(client.discountRate) : 0;
     const numero = brouillon ? null : await prochainNumero(tx, "FACTURE", now);
-    return tx.facture.create({
+    const f = await tx.facture.create({
       data: {
         numero,
         userId,
@@ -399,6 +436,8 @@ export async function creerFactureManuelle(userId: string, input: { clientId: st
         },
       },
     });
+    if (numero) await figerClient(tx, f.id);
+    return f;
   });
   return { id: facture.id, numero: facture.numero };
 }
@@ -435,7 +474,7 @@ export async function transmettreFacture(id: string) {
       totalHT: Number(f.totalHT),
       totalTVA: Number(f.totalTVA),
       totalTTC: Number(f.totalTTC),
-      client: { nom: nomClient(f.client), siret: f.client.siret, tvaNumber: f.client.tvaNumber },
+      client: (({ nom, siret, tvaNumber }) => ({ nom, siret, tvaNumber }))(coordonneesFacture(f)),
       lignes: f.lignes.map((l) => ({ designation: l.designation, quantite: Number(l.quantite), prixUnitaireHT: Number(l.prixUnitaireHT), tvaRate: Number(l.tvaRate), totalHT: Number(l.totalHT) })),
     });
     statutPA = r.statut;

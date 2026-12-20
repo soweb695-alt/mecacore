@@ -89,7 +89,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             detail: c.type === "PRO" && c.siret ? `SIRET ${c.siret}` : c.email,
             type: c.type,
             telephone: c.phone,
-            vehicules: c._count.vehicules,
+            vehicules: Math.max(c._count.vehicules, c._count.vehiculesPossedes),
             ca: c.ca,
             marketing: c.marketingOptIn,
           }))}
