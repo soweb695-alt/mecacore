@@ -539,7 +539,8 @@ export async function envoyerRapportImpayes(now = new Date()) {
   });
   let envoyes = 0;
   for (const d of destinataires) {
-    const r = await envoyerEmail({ cle: `impayes:${semaine}:${d.email}`, template: "recap_impayes", destinataire: d.email, subject: mail.subject, html: mail.html });
+    // Clé propre au garage : la clé d'envoi est unique sur toute la plateforme.
+    const r = await envoyerEmail({ cle: `impayes:${await garageCourant()}:${semaine}:${d.email}`, template: "recap_impayes", destinataire: d.email, subject: mail.subject, html: mail.html });
     if (r === "envoye" || r === "simulation") envoyes++;
   }
   return { factures: impayees.length, envoyes };

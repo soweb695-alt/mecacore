@@ -18,16 +18,18 @@ const testSchema = z.object({ destinataire: z.string().trim().toLowerCase().emai
 /** E-mail de test réel (administrateur), tracé dans l'historique des messages. */
 export const POST = route({ permission: ["update", "parametre"], body: testSchema }, async ({ body }) => {
   const g = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { nomGarage: true } });
-  const n = (await db.messageLog.count({ where: { cle: { startsWith: "test_email:" } } })) + 1;
+  // Clé propre au garage : la clé d'envoi est unique sur toute la plateforme (sinon le 2e garage serait bloqué).
+  const prefixe = `test_email:${await garageCourant()}:`;
+  const n = (await db.messageLog.count({ where: { cle: { startsWith: prefixe } } })) + 1;
   const res = await envoyerEmail({
-    cle: `test_email:${n}`,
+    cle: `${prefixe}${n}`,
     template: "test_email",
     destinataire: body.destinataire,
     subject: `Test d'envoi · ${g?.nomGarage ?? "Garage"}`,
     html: `<p>Cet e-mail confirme que ${g?.nomGarage ?? "le garage"} peut envoyer des e-mails (devis, véhicule prêt, rappels) via Brevo.</p><p>Répondez à ce message pour vérifier que les réponses arrivent bien sur l'adresse du garage.</p>`,
   });
   if (res === "envoye") return { ok: true };
-  const log = await db.messageLog.findUnique({ where: { cle: `test_email:${n}` }, select: { erreur: true } });
+  const log = await db.messageLog.findUnique({ where: { cle: `${prefixe}${n}` }, select: { erreur: true } });
   if (res === "simulation") throw new ApiError(503, `Envoi impossible : ${log?.erreur ?? "Brevo non configuré"}`, "EMAIL_NON_CONFIGURE");
   throw new ApiError(502, log?.erreur ?? "L'e-mail n'a pas pu être envoyé", "EMAIL_ECHEC");
 });
