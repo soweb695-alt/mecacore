@@ -1,9 +1,11 @@
 "use client";
 
-import { Eye, Heading, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { Eye, Heading, Loader2, Plus, Save, Trash2, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
+import type { ClientCree } from "@/components/clients/client-form";
+import { ClientRapideForm } from "@/components/clients/client-rapide-form";
 import { ColonneRef } from "@/components/devis/colonne-ref";
 import { DescriptifLigne, type PieceDescriptif } from "@/components/devis/descriptif-ligne";
 import { SearchPicker } from "@/components/devis/search-picker";
@@ -12,6 +14,7 @@ import { apercu, OptionsFactureFields, optionsInitiales, payloadOptions, type Op
 import { Field } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/client-api";
@@ -121,6 +124,7 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
   const [echeance, setEcheance] = useState(echeanceParDefaut);
   const [erreur, setErreur] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [nouveauClient, setNouveauClient] = useState(false);
 
   const fetchClients = useCallback(async (q: string) => (await api<{ items: ClientHit[] }>(`/api/clients?q=${encodeURIComponent(q)}`, "GET")).items, []);
   const fetchPieces = useCallback(async (q: string) => (await api<{ items: PieceHit[] }>(`/api/stock?q=${encodeURIComponent(q)}`, "GET")).items, []);
@@ -143,9 +147,9 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
     ]);
 
   // La remise professionnelle suit le client : les pièces du stock sont recalculées depuis leur prix catalogue.
-  function choisirClient(c: ClientHit) {
+  function choisirClient(c: ClientHit & { nom?: string }) {
     const remisePct = c.type === "PRO" ? Number(c.discountRate) : 0;
-    setClient({ id: c.id, nom: nomClientHit(c), pro: c.type === "PRO", remisePct });
+    setClient({ id: c.id, nom: c.nom ?? nomClientHit(c), pro: c.type === "PRO", remisePct });
     setLignes((ls) => ls.map((l) => (l.pieceId && l.prixCatalogueHT !== null ? { ...l, ...avecHT(appliquerRemisePro(l.prixCatalogueHT, remisePct), num(l.tvaRate)) } : l)));
   }
 
@@ -232,10 +236,31 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
             </div>
           )}
           {!client && (
-            <div className="max-w-md">
-              <SearchPicker<ClientHit> label="Rechercher un client" placeholder="Rechercher un client (nom, prénom, société…)" fetcher={fetchClients} getKey={(c) => c.id} renderItem={nomClientHit} onPick={choisirClient} />
+            <div className="flex max-w-2xl flex-wrap items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <SearchPicker<ClientHit> label="Rechercher un client" placeholder="Rechercher un client (nom, prénom, société…)" fetcher={fetchClients} getKey={(c) => c.id} renderItem={nomClientHit} onPick={choisirClient} />
+              </div>
+              <Button type="button" variant="outline" onClick={() => setNouveauClient(true)}>
+                <UserPlus aria-hidden />
+                Nouveau client
+              </Button>
             </div>
           )}
+          <Dialog open={nouveauClient} onOpenChange={setNouveauClient}>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Nouveau client</DialogTitle>
+                <DialogDescription>Le client est enregistré puis sélectionné pour cette facture.</DialogDescription>
+              </DialogHeader>
+              <ClientRapideForm
+                onCancel={() => setNouveauClient(false)}
+                onSaved={(c: ClientCree) => {
+                  setNouveauClient(false);
+                  choisirClient({ id: c.id, type: c.type, firstName: null, lastName: null, companyName: null, discountRate: c.discountRate, nom: c.nom });
+                }}
+              />
+            </DialogContent>
+          </Dialog>
           <Field label="Échéance de paiement" htmlFor="echeance" hint="Par défaut : délai de paiement du client." className="max-w-xs">
             <Input id="echeance" type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} />
           </Field>

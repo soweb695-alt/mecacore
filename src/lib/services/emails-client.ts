@@ -50,8 +50,8 @@ export async function envoyerVehiculePret(ordreId: string) {
 }
 
 /** Variables d'un rendez-vous pour le modèle « Rappel de rendez-vous ». */
-export function variablesRdv(r: { debut: Date; client: Parameters<typeof nomClient>[0]; vehicule: { marque: string; modele: string; immatriculation: string } }) {
-  return { client_nom: nomClient(r.client), vehicule: `${r.vehicule.marque} ${r.vehicule.modele}`, immatriculation: r.vehicule.immatriculation, date_rdv: dateLongue(r.debut), heure_rdv: heure(r.debut) };
+export function variablesRdv(r: { debut: Date; client: Parameters<typeof nomClient>[0]; vehicule: { marque: string; modele: string; immatriculation: string } | null }) {
+  return { client_nom: nomClient(r.client), vehicule: r.vehicule ? `${r.vehicule.marque} ${r.vehicule.modele}` : "", immatriculation: r.vehicule?.immatriculation ?? "", date_rdv: dateLongue(r.debut), heure_rdv: heure(r.debut) };
 }
 
 /** Modèle « Rappel de rendez-vous » rendu pour un RDV (envoi manuel et rappels automatiques J-1 / J-7). */
@@ -65,10 +65,12 @@ export async function envoyerRappelRdv(rdvId: string) {
   const r = await db.rendezVous.findUnique({ where: { id: rdvId }, include: { client: true, vehicule: true } });
   if (!r) throw new ApiError(404, "Rendez-vous introuvable", "INTROUVABLE");
   if (r.statut === "ANNULE" || r.statut === "HONORE" || r.statut === "NO_SHOW") throw new ApiError(409, "Ce rendez-vous n'est plus à venir", "STATUT_INVALIDE");
-  if (r.client.anonymiseLe) throw new ApiError(409, "Ce client a été anonymisé", "CLIENT_ANONYMISE");
-  if (!r.client.email) throw new ApiError(400, "Ce client n'a pas d'adresse e-mail : ajoutez-la sur sa fiche.", "EMAIL_MANQUANT");
-  const mail = await emailRappelRdvModele(r);
-  const res = await envoyerEmail({ cle: await prochaineCle(`rdv_rappel_manuel:${r.id}`), clientId: r.clientId, template: "rdv_rappel_manuel", destinataire: r.client.email, ...mail });
+  const client = r.client;
+  if (!client) throw new ApiError(400, "Ce rendez-vous n'a pas de client : rattachez-en un pour envoyer un rappel.", "CLIENT_MANQUANT");
+  if (client.anonymiseLe) throw new ApiError(409, "Ce client a été anonymisé", "CLIENT_ANONYMISE");
+  if (!client.email) throw new ApiError(400, "Ce client n'a pas d'adresse e-mail : ajoutez-la sur sa fiche.", "EMAIL_MANQUANT");
+  const mail = await emailRappelRdvModele({ ...r, client });
+  const res = await envoyerEmail({ cle: await prochaineCle(`rdv_rappel_manuel:${r.id}`), clientId: r.clientId, template: "rdv_rappel_manuel", destinataire: client.email, ...mail });
   verifierResultat(res);
-  return { destinataire: r.client.email };
+  return { destinataire: client.email };
 }

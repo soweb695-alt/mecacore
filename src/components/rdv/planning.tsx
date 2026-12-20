@@ -26,12 +26,13 @@ export interface PlanningEvent {
   fin: string;
   userId: string;
   collaborateur: string;
-  clientId: string;
-  clientNom: string;
+  /** Rendez-vous rapide (texte libre) : client et véhicule facultatifs. */
+  clientId: string | null;
+  clientNom: string | null;
   /** Adresse e-mail du client (null pour le mécanicien ou sans adresse). */
   clientEmail?: string | null;
-  vehiculeId: string;
-  vehicule: string;
+  vehiculeId: string | null;
+  vehicule: string | null;
   motif: string | null;
   devisId: string | null;
   devisNumero: string | null;
@@ -81,11 +82,16 @@ const MAX = new Date(1970, 0, 1, 20, 0);
 // Les identifiants (cuid) sont déjà sûrs ; le filtre garantit un nom de classe valide quoi qu'il arrive.
 const classeCollab = (userId: string) => `rdv-collab-${userId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
+/** Titre d'un rendez-vous : le client, sinon le texte libre (rendez-vous rapide). */
+const titreRdv = (r: PlanningEvent) => r.clientNom ?? r.motif ?? "Rendez-vous";
+/** Seconde ligne : le véhicule, sinon le motif quand le titre est le client. */
+const sousTitreRdv = (r: PlanningEvent) => r.vehicule ?? (r.clientNom ? (r.motif ?? "") : "");
+
 function Evenement({ event }: EventProps<CalEvent>) {
   return (
     <span className="block overflow-hidden text-[11px] leading-tight">
-      <b>{event.rdv.debut.slice(11, 16)}</b> {event.rdv.clientNom}
-      <span className="block truncate opacity-75">{event.rdv.vehicule}</span>
+      <b>{event.rdv.debut.slice(11, 16)}</b> {titreRdv(event.rdv)}
+      <span className="block truncate opacity-75">{sousTitreRdv(event.rdv)}</span>
     </span>
   );
 }
@@ -95,7 +101,7 @@ export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModi
   const [form, setForm] = useState<RdvInitial | null>(null);
   const [detail, setDetail] = useState<PlanningEvent | null>(null);
 
-  const calEvents = useMemo<CalEvent[]>(() => events.map((e) => ({ title: `${e.clientNom} · ${e.vehicule}`, start: versDate(e.debut), end: versDate(e.fin), rdv: e })), [events]);
+  const calEvents = useMemo<CalEvent[]>(() => events.map((e) => ({ title: [titreRdv(e), sousTitreRdv(e)].filter(Boolean).join(" · "), start: versDate(e.debut), end: versDate(e.fin), rdv: e })), [events]);
 
   // Une règle par collaborateur : fond teinté de sa couleur, liseré plein, texte du thème.
   const styles = useMemo(
@@ -164,7 +170,7 @@ export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModi
           scrollToTime={new Date(1970, 0, 1, 8, 0)}
           eventPropGetter={eventPropGetter}
           components={{ event: Evenement }}
-          tooltipAccessor={(e) => `${e.rdv.debut.slice(11, 16)}–${e.rdv.fin.slice(11, 16)} · ${e.rdv.clientNom} · ${e.rdv.vehicule} · ${e.rdv.collaborateur}`}
+          tooltipAccessor={(e) => [`${e.rdv.debut.slice(11, 16)}–${e.rdv.fin.slice(11, 16)}`, titreRdv(e.rdv), sousTitreRdv(e.rdv), e.rdv.collaborateur].filter(Boolean).join(" · ")}
           onSelectEvent={(e) => setDetail(e.rdv)}
           onKeyPressEvent={(e, k) => "key" in k && (k.key === "Enter" || k.key === " ") && setDetail(e.rdv)}
           selectable={peutModifier}
@@ -182,20 +188,21 @@ export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModi
           {detail && (
             <>
               <DialogHeader>
-                <DialogTitle>{detail.clientNom}</DialogTitle>
+                <DialogTitle>{titreRdv(detail)}</DialogTitle>
                 <DialogDescription>
-                  {detail.vehicule} · {detail.debut.slice(11, 16)} – {detail.fin.slice(11, 16)} · {detail.collaborateur}
+                  {[detail.vehicule, `${detail.debut.slice(11, 16)} – ${detail.fin.slice(11, 16)}`, detail.collaborateur].filter(Boolean).join(" · ")}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-3 text-sm">
                 <StatusBadge tone={TONE_RDV[detail.statut]}>{LABELS.statutRdv[detail.statut]}</StatusBadge>
-                {detail.motif && <p>Motif : {detail.motif}</p>}
+                {detail.motif && detail.clientNom && <p>Motif : {detail.motif}</p>}
+                {!detail.clientId && <p className="text-muted-foreground">Rendez-vous rapide : aucun client rattaché (pas de rappel possible). « Modifier » permet d&apos;en choisir ou d&apos;en créer un.</p>}
                 {peutModifier && detail.devisId && (
                   <Link href={`/devis/${detail.devisId}`} className="block text-link hover:underline">
                     Devis {detail.devisNumero}
                   </Link>
                 )}
-                {peutModifier && (
+                {peutModifier && detail.clientId && (
                   <Link href={`/clients/${detail.clientId}`} className="text-link hover:underline">
                     Ouvrir la fiche client
                   </Link>
@@ -212,10 +219,10 @@ export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModi
                   <Button size="sm" variant="outline" onClick={() => statut(detail.id, "NO_SHOW")}>
                     Absent
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => { const d = detail; setDetail(null); setForm({ id: d.id, clientId: d.clientId, clientNom: d.clientNom, vehiculeId: d.vehiculeId, userId: d.userId, jour: d.debut.slice(0, 10), debut: d.debut.slice(11, 16), fin: d.fin.slice(11, 16), motif: d.motif ?? "", devisId: d.devisId, devisNumero: d.devisNumero }); }}>
-                    Déplacer
+                  <Button size="sm" variant="outline" onClick={() => { const d = detail; setDetail(null); setForm({ id: d.id, clientId: d.clientId ?? undefined, clientNom: d.clientNom ?? undefined, vehiculeId: d.vehiculeId ?? undefined, userId: d.userId, jour: d.debut.slice(0, 10), debut: d.debut.slice(11, 16), fin: d.fin.slice(11, 16), motif: d.motif ?? "", devisId: d.devisId, devisNumero: d.devisNumero }); }}>
+                    Modifier
                   </Button>
-                  {peutEnvoyer && (detail.statut === "PLANIFIE" || detail.statut === "CONFIRME") && (
+                  {peutEnvoyer && detail.clientNom && (detail.statut === "PLANIFIE" || detail.statut === "CONFIRME") && (
                     <EnvoiEmailButton label="Rappel RDV" sujet="Rappel de rendez-vous" url={`/api/rendez-vous/${detail.id}/rappel`} client={detail.clientNom} email={detail.clientEmail ?? null} size="sm" />
                   )}
                   <Button size="sm" variant="destructive" onClick={() => statut(detail.id, "ANNULE")}>
@@ -229,10 +236,10 @@ export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModi
       </Dialog>
 
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{form?.id ? "Déplacer le rendez-vous" : "Nouveau rendez-vous"}</DialogTitle>
-            <DialogDescription>Un collaborateur ne peut pas avoir deux rendez-vous en même temps.</DialogDescription>
+            <DialogTitle>{form?.id ? "Modifier le rendez-vous" : "Nouveau rendez-vous"}</DialogTitle>
+            <DialogDescription>Un texte suffit pour noter un rendez-vous rapidement ; client et véhicule sont facultatifs. Un collaborateur ne peut pas avoir deux rendez-vous en même temps.</DialogDescription>
           </DialogHeader>
           {form && <RdvForm key={form.id ?? "nouveau"} initial={form} collaborateurs={collaborateurs} onDone={() => setForm(null)} />}
         </DialogContent>

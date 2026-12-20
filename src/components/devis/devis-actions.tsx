@@ -75,7 +75,7 @@ export function DevisActions({
         r.ordre ? `Devis validé · ${r.ordre.numero} créé et rendez-vous planifié` : r.bonLivraison ? `Devis validé · ${r.bonLivraison.numero} en attente de livraison` : "Devis validé",
       );
       if (r.penuries?.length) toast.warning(`Stock insuffisant pour ${r.penuries.length} pièce${r.penuries.length > 1 ? "s" : ""} : le stock est passé en négatif, pensez à commander.`);
-      if (r.reappro?.length) toast.info("Bon de commande automatique créé pour les pièces au seuil d'alerte.");
+      if (r.reappro?.length) toast.info("Pièces au seuil d'alerte ajoutées automatiquement aux Pièces à commander.");
       setDialog(null);
       router.refresh();
     } catch (e) {
@@ -191,7 +191,7 @@ export function DevisActions({
               </div>
             </div>
           )}
-          {!priseEnCompteSeuil && <p className="text-xs text-muted-foreground">Seuil d&apos;alerte non pris en compte pour ce devis : aucun bon de commande automatique ne sera créé.</p>}
+          {!priseEnCompteSeuil && <p className="text-xs text-muted-foreground">Seuil d&apos;alerte non pris en compte pour ce devis : aucune pièce ne sera ajoutée automatiquement aux Pièces à commander.</p>}
           {erreur && (
             <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-destructive">
               {erreur}

@@ -67,7 +67,7 @@ function colonnesBc(edit: boolean): Colonnes<BcRow> {
                 <FormDialog title={`Modifier ${b.numero}`} trigger={<Button size="sm" variant="outline">Modifier</Button>}>
                   <BonCommandeForm bc={{ id: b.id, fournisseur: b.fournisseur, lignes: b.lignes.map((l) => ({ pieceId: l.pieceId, libelle: `${l.reference} · ${l.nom}`, quantite: l.quantite })) }} />
                 </FormDialog>
-                <ConfirmButton label="" title="Supprimer ce bon de commande ?" description="Le bon n'a pas été réceptionné : il sera supprimé définitivement." url={`/api/bons-commande/${b.id}`} success="Bon de commande supprimé" variant="destructive" size="sm">
+                <ConfirmButton label="" title="Supprimer ces pièces à commander ?" description="Rien n'a été réceptionné : la commande sera supprimée définitivement." url={`/api/bons-commande/${b.id}`} success="Pièces à commander supprimées" variant="destructive" size="sm">
                   <Trash2 aria-label={`Supprimer ${b.numero}`} />
                 </ConfirmButton>
               </>
@@ -86,5 +86,5 @@ function colonnesBc(edit: boolean): Colonnes<BcRow> {
 
 export function BonsCommandeTable({ rows, edit }: { rows: BcRow[]; edit: boolean }) {
   const columns = useMemo(() => colonnesBc(edit), [edit]);
-  return <DataTable libelle="Bons de commande" columns={columns} data={rows} getRowId={(b) => b.id} recherche="Filtrer par n°, fournisseur, référence…" vide="Aucun bon de commande. Créez-en un avec « Nouveau » ; ils sont aussi créés quand une pièce atteint son seuil d'alerte." />;
+  return <DataTable libelle="Pièces à commander" columns={columns} data={rows} getRowId={(b) => b.id} recherche="Filtrer par n°, fournisseur, référence…" vide="Aucune pièce à commander. Ajoutez-en avec « Nouveau » ; les pièces qui atteignent leur seuil d'alerte y sont aussi ajoutées automatiquement." />;
 }

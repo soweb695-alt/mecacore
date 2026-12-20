@@ -58,9 +58,9 @@ export default async function BonsPage() {
 
         <Card>
           <CardHeader className="flex-row items-center justify-between">
-            <CardTitle>Bons de commande</CardTitle>
+            <CardTitle>Pièces à commander</CardTitle>
             {can(user, "create", "bonCommande") && (
-              <FormDialog title="Nouveau bon de commande" trigger={<Button size="sm"><Plus aria-hidden />Nouveau</Button>}>
+              <FormDialog title="Nouvelles pièces à commander" trigger={<Button size="sm"><Plus aria-hidden />Nouveau</Button>}>
                 <BonCommandeForm />
               </FormDialog>
             )}

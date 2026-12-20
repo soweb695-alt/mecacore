@@ -5,6 +5,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { FormDialog } from "@/components/forms/form-dialog";
 import { PageHeader } from "@/components/page-header";
+import { SortieButton } from "@/components/stock/sortie-form";
 import { StatusBadge } from "@/components/status-badge";
 import { PieceForm } from "@/components/stock/piece-form";
 import { PieceImage } from "@/components/stock/piece-image";
@@ -39,6 +40,7 @@ export default async function FichePiece({ params }: { params: Promise<{ id: str
         description={`Référence ${p.reference}${p.marque ? ` · ${p.marque}` : ""}`}
         actions={
           <>
+            {can(user, "create", "sortie") && <SortieButton piece={{ id: p.id, reference: p.reference, nom: p.nom, stock: p.stock }} />}
             {can(user, "update", "piece") && (
               <FormDialog
                 title="Modifier la pièce"

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ClientForm, type ClientCree } from "@/components/clients/client-form";
+import { ClientRapideForm } from "@/components/clients/client-rapide-form";
 import { VehiculeForm, type VehiculeSaved } from "@/components/clients/vehicule-form";
 import { ColonneRef } from "@/components/devis/colonne-ref";
 import { DescriptifLigne, type PieceDescriptif } from "@/components/devis/descriptif-ligne";
@@ -168,6 +169,8 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
   const [prochainCT, setProchainCT] = useState(initial.prochainCT);
   const [nouveauVehicule, setNouveauVehicule] = useState(false);
   const [nouveauClient, setNouveauClient] = useState(false);
+  /** Nouveau client : formulaire court par défaut, formulaire complet sur demande. */
+  const [clientComplet, setClientComplet] = useState(false);
   const [dateValidite, setDateValidite] = useState(initial.dateValidite);
   // Lignes et titres de section, dans l'ordre de l'écran (une section regroupe les lignes placées sous son titre).
   const [rangs, setRangs] = useState<(LigneState | TitreSection)[]>(() =>
@@ -329,6 +332,7 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
   /** Client créé à la volée : enregistré en base, puis sélectionné pour ce devis. */
   function clientCree(c: ClientCree) {
     setNouveauClient(false);
+    setClientComplet(false);
     definirClient({ id: c.id, type: c.type, nom: c.nom, discountRate: c.discountRate });
     const courant = vehicules.find((v) => v.id === vehiculeId);
     if (courant && courant.clientId && courant.clientId !== c.id) setVehiculeId("");
@@ -563,7 +567,7 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
           <label className="flex w-fit items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-primary" checked={seuil} onChange={(e) => setSeuil(e.target.checked)} />
             Prendre en compte le seuil d&apos;alerte des pièces
-            <span className="text-xs text-muted-foreground">(alerte ici et bon de commande automatique à la validation)</span>
+            <span className="text-xs text-muted-foreground">(alerte ici et ajout automatique aux Pièces à commander à la validation)</span>
           </label>
           {(horsStock.length > 0 || sousSeuil.length > 0) && (
             <div role="status" className="flex gap-2 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning">
@@ -780,13 +784,23 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
 
       <NouvellePieceDialog open={nouvellePiece} onOpenChange={setNouvellePiece} voirAchat={voirAchat} voirMarge={voirMarges} onCreee={ajouterPiece} />
 
-      <Dialog open={nouveauClient} onOpenChange={setNouveauClient}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <Dialog
+        open={nouveauClient}
+        onOpenChange={(o) => {
+          setNouveauClient(o);
+          if (!o) setClientComplet(false);
+        }}
+      >
+        <DialogContent className={clientComplet ? "max-h-[90vh] overflow-y-auto sm:max-w-2xl" : "max-h-[90vh] overflow-y-auto sm:max-w-lg"}>
           <DialogHeader>
             <DialogTitle>Nouveau client</DialogTitle>
             <DialogDescription>Le client est enregistré puis sélectionné automatiquement pour ce devis.</DialogDescription>
           </DialogHeader>
-          <ClientForm onSaved={clientCree} onCancel={() => setNouveauClient(false)} />
+          {clientComplet ? (
+            <ClientForm onSaved={clientCree} onCancel={() => setNouveauClient(false)} />
+          ) : (
+            <ClientRapideForm onSaved={clientCree} onCancel={() => setNouveauClient(false)} onComplet={() => setClientComplet(true)} />
+          )}
         </DialogContent>
       </Dialog>
 

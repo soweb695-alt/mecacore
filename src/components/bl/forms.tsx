@@ -77,10 +77,10 @@ export function BonCommandeForm({ bc }: { bc?: { id: string; fournisseur: string
         try {
           if (bc) {
             await api(`/api/bons-commande/${bc.id}`, "PATCH", { fournisseur, lignes: toPayload(lignes) });
-            toast.success("Bon de commande mis à jour");
+            toast.success("Pièces à commander mises à jour");
           } else {
             const r = await api<{ numero: string }>("/api/bons-commande", "POST", { fournisseur, lignes: toPayload(lignes) });
-            toast.success(`Bon de commande ${r.numero} créé`);
+            toast.success(`Pièces à commander ${r.numero} créées`);
           }
           close();
           router.refresh();
@@ -101,7 +101,7 @@ export function BonCommandeForm({ bc }: { bc?: { id: string; fournisseur: string
         </Button>
         <Button type="submit" disabled={pending || !fournisseur.trim() || lignes.length === 0}>
           {pending && <Loader2 className="animate-spin" aria-hidden />}
-          {bc ? "Enregistrer" : "Créer le bon de commande"}
+          {bc ? "Enregistrer" : "Créer"}
         </Button>
       </div>
     </form>

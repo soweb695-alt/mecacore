@@ -226,7 +226,7 @@ export function PieceForm({
           <input type="checkbox" className="mt-0.5 size-4 accent-primary" {...register("alerteActive")} />
           <span>
             Alerter quand le stock atteint le seuil
-            <span className="block text-xs text-muted-foreground">Décoché : aucune alerte (liste, tableau de bord, devis) ni bon de commande automatique pour cette pièce.</span>
+            <span className="block text-xs text-muted-foreground">Décoché : aucune alerte (liste, tableau de bord, devis) ni ajout automatique aux Pièces à commander pour cette pièce.</span>
           </span>
         </label>
       </div>
