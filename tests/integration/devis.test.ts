@@ -23,12 +23,13 @@ describe("création et statut", () => {
     expect((await db.devis.findUniqueOrThrow({ where: { id } })).statut).toBe("BROUILLON");
   });
 
-  it("reste modifiable tant qu'il n'est pas validé ou rejeté", async () => {
+  it("reste modifiable tant qu'il n'est pas rejeté ; un devis rejeté ne l'est plus", async () => {
     const { id } = await mecanique([ligne(b.p1.id, 1)]);
     await modifierDevis(id, { type: "MECANIQUE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p1.id, 2)] });
     expect(await db.ligneDevis.findFirstOrThrow({ where: { devisId: id } })).toMatchObject({ quantite: expect.anything() });
-    await validerDevis(id, creneau(b.meca.id));
-    await expect(modifierDevis(id, { type: "MECANIQUE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p1.id, 1)] })).rejects.toMatchObject({ code: "STATUT_INVALIDE" });
+    const { id: autre } = await mecanique([ligne(b.p1.id, 1)]);
+    await rejeterDevis(autre, "trop cher");
+    await expect(modifierDevis(autre, { type: "MECANIQUE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p1.id, 1)] })).rejects.toMatchObject({ code: "STATUT_INVALIDE" });
   });
 
   it("enregistre le kilométrage et la date de CT sur le véhicule et le devis", async () => {

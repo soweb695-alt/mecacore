@@ -64,6 +64,17 @@ export async function modifierRetour(id: string, raw: RetourInput) {
   });
 }
 
+/** Statut seul (menu déroulant de la liste) : même règle de date de traitement que la fiche. */
+export async function changerStatutRetour(id: string, statut: RetourInput["statut"]) {
+  return db.$transaction(async (tx) => {
+    const existant = await tx.retourPiece.findUnique({ where: { id }, select: { dateTraitement: true } });
+    if (!existant) throw new ApiError(404, "Retour introuvable", "INTROUVABLE");
+    const dateTraitement = statut === "EN_ATTENTE" ? null : (existant.dateTraitement ?? new Date());
+    await tx.retourPiece.update({ where: { id }, data: { statut, dateTraitement } });
+    return { id, statut };
+  });
+}
+
 export async function supprimerRetour(id: string) {
   await db.retourPiece.delete({ where: { id } });
   return { ok: true };

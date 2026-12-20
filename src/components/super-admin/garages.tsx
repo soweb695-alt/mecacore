@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/status-badge";
+import { AdresseInput } from "@/components/forms/adresse-input";
 import { Field } from "@/components/forms/field";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -353,6 +354,7 @@ function LienEnvoye({ r, onClose }: { r: InvitationEnvoyee & { destinataire: str
 
 function NouveauGarage({ ouvert, onClose, onCree }: { ouvert: boolean; onClose: () => void; onCree: () => void }) {
   const [erreur, setErreur] = useState<string | null>(null);
+  const [adresse, setAdresse] = useState("");
   const [pending, setPending] = useState(false);
   const champs: [string, string, string?][] = [
     ["nomGarage", "Nom du garage"],
@@ -394,7 +396,7 @@ function NouveauGarage({ ouvert, onClose, onCree }: { ouvert: boolean; onClose: 
         >
           {champs.map(([nom, label, type]) => (
             <Field key={nom} label={label} htmlFor={`sa-${nom}`}>
-              <Input id={`sa-${nom}`} name={nom} type={type ?? "text"} autoComplete="off" />
+              {nom === "adresse" ? <AdresseInput id="sa-adresse" nom="adresse" value={adresse} onChange={setAdresse} superAdmin /> : <Input id={`sa-${nom}`} name={nom} type={type ?? "text"} autoComplete="off" />}
             </Field>
           ))}
           {erreur && (

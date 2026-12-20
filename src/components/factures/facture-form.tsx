@@ -253,6 +253,7 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
                 <DialogDescription>Le client est enregistré puis sélectionné pour cette facture.</DialogDescription>
               </DialogHeader>
               <ClientRapideForm
+                avecAdresse
                 onCancel={() => setNouveauClient(false)}
                 onSaved={(c: ClientCree) => {
                   setNouveauClient(false);

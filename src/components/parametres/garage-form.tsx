@@ -2,9 +2,10 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
+import { AdresseInput } from "@/components/forms/adresse-input";
 import { Field } from "@/components/forms/field";
 import { SubmitButton } from "@/components/forms/form-dialog";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ export function GarageForm({ initial }: { initial: Values }) {
   const router = useRouter();
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<Values>({ resolver: zodResolver(garageSchema), defaultValues: initial });
@@ -37,7 +39,7 @@ export function GarageForm({ initial }: { initial: Values }) {
         <Input id="nomGarage" aria-invalid={!!errors.nomGarage} {...register("nomGarage")} />
       </Field>
       <Field label="Adresse" htmlFor="adresse" error={errors.adresse?.message} className="sm:col-span-2">
-        <Input id="adresse" autoComplete="street-address" placeholder="12 rue des Lilas, 69000 Lyon" aria-invalid={!!errors.adresse} {...register("adresse")} />
+        <Controller control={control} name="adresse" render={({ field }) => <AdresseInput id="adresse" value={field.value ?? ""} onChange={field.onChange} invalide={!!errors.adresse} placeholder="12 rue des Lilas, 69000 Lyon" />} />
       </Field>
       <Field label="Téléphone" htmlFor="telephone" error={errors.telephone?.message}>
         <Input id="telephone" type="tel" aria-invalid={!!errors.telephone} {...register("telephone")} />

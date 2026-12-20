@@ -49,15 +49,18 @@ export default async function VehiculesPage({ searchParams }: { searchParams: Pr
       </form>
       <Card className="p-2">
         <VehiculesTable
-          rows={items.map((v) => ({
-            id: v.id,
-            immatriculation: v.immatriculation,
-            vehicule: `${v.marque} ${v.modele}${v.annee ? ` (${v.annee})` : ""}`,
-            motorisation: v.motorisation,
-            kilometrage: v.kilometrage,
-            prochainCT: v.prochainCT ? String(v.prochainCT) : null,
-            client: v.client ? { id: v.client.id, nom: nomClient(v.client) } : null,
-          }))}
+          rows={items
+            // Une ligne par véhicule : plusieurs propriétaires → « Nom 1 (+1) ».
+            .filter((v, i, l) => l.findIndex((x) => x.id === v.id) === i)
+            .map((v) => ({
+              id: v.id,
+              immatriculation: v.immatriculation,
+              vehicule: `${v.marque} ${v.modele}${v.annee ? ` (${v.annee})` : ""}`,
+              motorisation: v.motorisation,
+              kilometrage: v.kilometrage,
+              prochainCT: v.prochainCT ? String(v.prochainCT) : null,
+              client: v.client ? { id: v.client.id, nom: `${nomClient(v.client)}${v.nbProprietaires > 1 ? ` (+${v.nbProprietaires - 1})` : ""}` } : null,
+            }))}
         />
       </Card>
     </>

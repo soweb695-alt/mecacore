@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { dateFnsLocalizer, type CalendarProps, type EventProps, type Formats, type Messages } from "react-big-calendar";
 import { toast } from "sonner";
 import { EnvoiEmailButton } from "@/components/envoi-email-button";
+import { ModifierClientButton } from "@/components/clients/modifier-client-button";
 import { RdvForm, type RdvInitial } from "@/components/rdv/rdv-form";
 import ShadcnBigCalendar from "@/components/shadcn-big-calendar/shadcn-big-calendar";
 import { LABELS, StatusBadge, TONE_RDV } from "@/components/status-badge";
@@ -203,9 +204,12 @@ export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModi
                   </Link>
                 )}
                 {peutModifier && detail.clientId && (
-                  <Link href={`/clients/${detail.clientId}`} className="text-link hover:underline">
-                    Ouvrir la fiche client
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/clients/${detail.clientId}`} className="text-link hover:underline">
+                      Ouvrir la fiche client
+                    </Link>
+                    <ModifierClientButton clientId={detail.clientId} size="xs" />
+                  </div>
                 )}
               </div>
               {peutModifier && (

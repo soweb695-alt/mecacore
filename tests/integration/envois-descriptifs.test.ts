@@ -26,7 +26,7 @@ const req = (url: string, method = "GET", body?: unknown, headers: Record<string
 
 function textePdf(pdf: Uint8Array): string {
   let out = "";
-  for (const m of Buffer.from(pdf).toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+  for (const m of Buffer.from(pdf).toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\nendstream/g)) {
     try {
       const flux = inflateSync(Buffer.from(m[1], "latin1")).toString("latin1");
       for (const h of flux.matchAll(/<([0-9A-Fa-f]+)>/g)) out += `${Buffer.from(h[1], "hex").toString("latin1")}\n`;

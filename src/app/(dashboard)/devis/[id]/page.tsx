@@ -1,3 +1,4 @@
+import { ModifierClientButton } from "@/components/clients/modifier-client-button";
 import type { Metadata } from "next";
 import { RefsLecture } from "@/components/devis/refs-lecture";
 import { sansReference } from "@/lib/composition";
@@ -31,7 +32,10 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
   const d = await lireDevis(id, user);
   if (!d) notFound();
   const marges = canSeeMargins(user);
-  const modifiable = (d.statut === "ENVOYE" || d.statut === "BROUILLON") && can(user, "update", "devis");
+  // Devis validé : encore modifiable tant que sa facture n'est pas émise (bon de livraison non livré, OR non facturé).
+  const modifiableValide =
+    d.statut === "VALIDE" && !d.facture?.numero && !(d.bonLivraison && (d.bonLivraison.statut === "LIVREE" || d.bonLivraison.factureId)) && d.ordre?.statut !== "FACTURE";
+  const modifiable = (d.statut === "ENVOYE" || d.statut === "BROUILLON" || modifiableValide) && can(user, "update", "devis");
   const enAttente = d.statut === "ENVOYE" || d.statut === "BROUILLON";
   const [mecaniciens, tarifs, penuries] = await Promise.all([
     db.user.findMany({ where: { role: "MECANICIEN", isActive: true }, select: { id: true, firstName: true, lastName: true }, orderBy: { firstName: "asc" } }),
@@ -77,7 +81,12 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
             <StatusBadge tone={TONE_DEVIS[d.statut]}>{LABELS.statutDevis[d.statut]}</StatusBadge>
           </span>
         }
-        description={`${nomClient(d.client)} · créé le ${dateFR(d.dateCreation)} par ${d.auteur} · valable jusqu'au ${dateFR(d.dateValidite)}`}
+        description={
+          <>
+            {`${nomClient(d.client)} · créé le ${dateFR(d.dateCreation)} par ${d.auteur} · valable jusqu'au ${dateFR(d.dateValidite)}`}
+            {can(user, "update", "client") && <ModifierClientButton clientId={d.client.id} size="xs" />}
+          </>
+        }
         actions={actions}
       />
       {d.statut === "REJETE" && d.motifRejet && (
@@ -89,7 +98,7 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
         <DevisEditor
           voirMarges={marges}
           voirAchat={canSeePurchasePrice(user)}
-          statut={d.statut as "BROUILLON" | "ENVOYE"}
+          statut={d.statut as "BROUILLON" | "ENVOYE" | "VALIDE"}
           tarifs={tarifs}
           initial={{
             id: d.id,

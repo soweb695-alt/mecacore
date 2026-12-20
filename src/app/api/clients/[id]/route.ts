@@ -14,3 +14,29 @@ export const PATCH = route<ReturnType<typeof clientSchema.parse>, undefined, { i
     return { id };
   },
 );
+
+/** Valeurs actuelles d'un client (formulaire « Modifier le client » ouvert depuis une autre page). */
+export const GET = route<undefined, undefined, { id: string }>({ permission: ["read", "client"] }, async ({ params }) => {
+  const { id } = idParam.parse(params);
+  const c = await db.client.findUnique({ where: { id } });
+  if (!c) throw new ApiError(404, "Client introuvable", "INTROUVABLE");
+  return {
+    id: c.id,
+    anonymise: !!c.anonymiseLe,
+    valeurs: {
+      type: c.type,
+      firstName: c.firstName ?? "",
+      lastName: c.lastName ?? "",
+      companyName: c.companyName ?? "",
+      siret: c.siret ?? "",
+      tvaNumber: c.tvaNumber ?? "",
+      email: c.email ?? "",
+      phone: c.phone ?? "",
+      address: c.address ?? "",
+      paymentTerms: c.paymentTerms,
+      creditLimit: Number(c.creditLimit),
+      discountRate: Number(c.discountRate),
+      marketingOptIn: c.marketingOptIn,
+    },
+  };
+});

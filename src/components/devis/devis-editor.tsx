@@ -159,7 +159,7 @@ function reappliquerRemise(lignes: LigneState[], taux: number): LigneState[] {
 }
 const libelleVehicule = (v: Pick<VehiculeLite, "marque" | "modele" | "immatriculation">) => `${v.marque} ${v.modele} · ${v.immatriculation}`;
 
-export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, statut }: { initial: DevisInitial; tarifs: Tarif[]; voirMarges: boolean; voirAchat?: boolean; statut?: "BROUILLON" | "ENVOYE" }) {
+export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, statut }: { initial: DevisInitial; tarifs: Tarif[]; voirMarges: boolean; voirAchat?: boolean; statut?: "BROUILLON" | "ENVOYE" | "VALIDE" }) {
   const router = useRouter();
   const [type, setType] = useState(initial.type);
   const [client, setClient] = useState(initial.client);
@@ -344,7 +344,7 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
   }
 
   /** Enregistre le devis. « Brouillon » : statut Brouillon. « Envoi » : enregistre puis envoie le PDF au client par e-mail. */
-  async function enregistrer(mode: "brouillon" | "envoi") {
+  async function enregistrer(mode: "brouillon" | "envoi" | "valide") {
     const avecSections = sectionsDesLignes(rangs);
     if (avecSections.erreur) return void toast.error(avecSections.erreur);
     const payload = {
@@ -356,7 +356,7 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
       dateValidite,
       priseEnCompteSeuil: seuil,
       remise: remiseDepuisState(remiseGlobale),
-      brouillon: mode === "brouillon",
+      brouillon: mode === "brouillon" ? true : undefined,
       lignes: avecSections.lignes.map((l) => ({
         type: l.type,
         designation: l.designation,
@@ -378,8 +378,22 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
     if (!parsed.success) return void toast.error(parsed.error.issues[0]?.message ?? "Devis invalide");
     // Stock insuffisant : alerte seulement, l'enregistrement n'est pas bloqué.
     if (horsStock.length) toast.warning("Attention : stock insuffisant pour au moins une pièce. Le devis est enregistré quand même.");
-    setSaving(mode);
+    setSaving(mode === "valide" ? "brouillon" : mode);
     let id = initial.id;
+    if (mode === "valide" && id) {
+      try {
+        const r = await api<{ penuries?: unknown[]; reappro?: unknown[] }>(`/api/devis/${id}`, "PATCH", parsed.data);
+        toast.success("Devis modifié : stock, ordre de réparation et facture brouillon mis à jour.");
+        if (r.reappro?.length) toast.info("Pièces au seuil d'alerte ajoutées aux Pièces à commander.");
+        if (r.penuries?.length) toast.warning("Stock insuffisant pour au moins une pièce : le stock est passé en négatif, pensez à commander.");
+        router.refresh();
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Une erreur est survenue.");
+      } finally {
+        setSaving(null);
+      }
+      return;
+    }
     try {
       if (id) {
         await api(`/api/devis/${id}`, "PATCH", parsed.data);
@@ -411,6 +425,12 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
 
   return (
     <div className="space-y-4">
+      {statut === "VALIDE" && (
+        <p role="note" className="rounded-lg bg-info-bg px-4 py-3 text-sm text-info">
+          Devis validé : vous pouvez encore modifier ses lignes tant que la facture n&apos;est pas émise. À l&apos;enregistrement, le stock, les Pièces à commander, l&apos;ordre de réparation (l&apos;atelier est prévenu) et la facture brouillon sont mis à jour. Le client, le véhicule et le type de devis ne changent plus.
+        </p>
+      )}
+      <fieldset disabled={statut === "VALIDE"} className="min-w-0 disabled:opacity-80">
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -434,7 +454,7 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
                   label="Rechercher un véhicule par plaque, VIN ou client"
                   placeholder="Plaque, VIN ou nom du client…"
                   fetcher={fetchVehicules}
-                  getKey={(v) => v.id}
+                  getKey={(v) => `${v.id}:${v.client?.id ?? ""}`}
                   renderItem={(v) => (
                     <span className="flex justify-between gap-3">
                       <span>
@@ -505,6 +525,8 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
           </CardContent>
         </Card>
       </div>
+
+      </fieldset>
 
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
@@ -743,14 +765,30 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
         <Button type="button" variant="outline" onClick={() => router.back()}>
           Annuler
         </Button>
-        <Button type="button" variant="outline" onClick={() => enregistrer("brouillon")} disabled={saving !== null}>
-          {saving === "brouillon" ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}
-          Enregistrer en brouillon
-        </Button>
-        <Button type="button" onClick={() => setConfirmEnvoi(true)} disabled={saving !== null}>
-          {saving === "envoi" ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
-          {statut === "ENVOYE" ? "Enregistrer et renvoyer" : "Enregistrer et envoyer"}
-        </Button>
+        {statut === "VALIDE" ? (
+          <Button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => {
+              if (!window.confirm("Enregistrer les modifications de ce devis validé ? Le stock, les Pièces à commander, l'ordre de réparation et la facture brouillon seront mis à jour.")) return;
+              void enregistrer("valide");
+            }}
+          >
+            {saving !== null ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}
+            Enregistrer les modifications
+          </Button>
+        ) : (
+          <>
+            <Button type="button" variant="outline" onClick={() => enregistrer("brouillon")} disabled={saving !== null}>
+              {saving === "brouillon" ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}
+              Enregistrer en brouillon
+            </Button>
+            <Button type="button" onClick={() => setConfirmEnvoi(true)} disabled={saving !== null}>
+              {saving === "envoi" ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+              {statut === "ENVOYE" ? "Enregistrer et renvoyer" : "Enregistrer et envoyer"}
+            </Button>
+          </>
+        )}
       </div>
       {statut === "ENVOYE" && <p className="text-right text-xs text-muted-foreground">Ce devis a déjà été envoyé : « Enregistrer en brouillon » le repasse en brouillon, à renvoyer au client.</p>}
 

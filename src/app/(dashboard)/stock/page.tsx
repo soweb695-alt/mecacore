@@ -6,11 +6,11 @@ import { PageHeader } from "@/components/page-header";
 import { LienTelechargement } from "@/components/telechargement";
 import { ImportPieces } from "@/components/stock/import-pieces";
 import { PieceForm } from "@/components/stock/piece-form";
+import { RechercheStock } from "@/components/stock/recherche-stock";
 import { SortieButton } from "@/components/stock/sortie-form";
 import { StockTable } from "@/components/stock/stock-table";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { can, canSeeMargins, canSeePurchasePrice } from "@/lib/permissions";
@@ -112,7 +112,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         }
       />
       <form method="get" className="mb-4 flex flex-wrap items-center gap-2.5">
-        <Input name="q" defaultValue={sp.q} placeholder="Référence, nom, référence croisée, pneu…" aria-label="Rechercher une pièce" className="w-80" maxLength={100} />
+        <RechercheStock initial={sp.q} />
         <select name="categorie" defaultValue={sp.categorie ?? ""} aria-label="Catégorie" className="h-9 w-48 rounded-lg border border-input bg-card px-2.5 text-sm">
           <option value="">Toutes catégories</option>
           {cats.map((c) => (

@@ -42,6 +42,8 @@ export async function rechercherClients(opts: { q?: string; type?: "PARTICULIER"
             { phone: { contains: q.replace(/\s/g, "") } },
             { phone: { contains: q } },
             { vehicules: { some: { OR: [{ immatriculation: { contains: q, mode: "insensitive" } }, { id: { in: plaques } }] } } },
+            // Co-propriétaires actuels du véhicule recherché par sa plaque.
+            { vehiculesPossedes: { some: { jusquAu: null, vehicule: { OR: [{ immatriculation: { contains: q, mode: "insensitive" } }, { id: { in: plaques } }] } } } },
           ],
         }
       : {}),
@@ -53,7 +55,7 @@ export async function rechercherClients(opts: { q?: string; type?: "PARTICULIER"
       orderBy: opts.orderBy ?? [{ lastName: "asc" }, { companyName: "asc" }],
       skip: (opts.page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      include: { _count: { select: { vehicules: true } } },
+      include: { _count: { select: { vehicules: true, vehiculesPossedes: { where: { jusquAu: null } } } } },
     }),
     db.client.count({ where: { isActive: true, anonymiseLe: null, type: "PRO" } }),
   ]);

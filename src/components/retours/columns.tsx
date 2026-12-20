@@ -2,7 +2,9 @@
 
 import { Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DataTable, EnTete, type PaginationServeur } from "@/components/data-table/data-table";
 import type { Colonnes } from "@/components/data-table/data-table-features";
@@ -10,6 +12,9 @@ import { FormDialog } from "@/components/forms/form-dialog";
 import { RetourForm, type RetourFormValeur } from "@/components/retours/retour-form";
 import { LABELS, StatusBadge, TONE_RETOUR } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
+import { api } from "@/lib/client-api";
+import { STATUTS_RETOUR } from "@/lib/validators/retour";
 import { dateFR, eur } from "@/lib/format";
 
 export interface RetourRow {
@@ -28,6 +33,43 @@ export interface RetourRow {
   statut: keyof typeof LABELS.statutRetour;
   /** Valeurs du formulaire de modification. */
   formulaire: RetourFormValeur;
+}
+
+/** Statut modifiable directement dans la liste : enregistré dès le choix. */
+function StatutRetourSelect({ id, numero, statut }: { id: string; numero: string; statut: RetourRow["statut"] }) {
+  const router = useRouter();
+  const [valeur, setValeur] = useState(statut);
+  const [pending, setPending] = useState(false);
+  return (
+    <NativeSelect
+      aria-label={`Statut de ${numero}`}
+      className="h-8 w-48 text-xs"
+      value={valeur}
+      disabled={pending}
+      onChange={async (e) => {
+        const nouveau = e.target.value as RetourRow["statut"];
+        const avant = valeur;
+        setValeur(nouveau);
+        setPending(true);
+        try {
+          await api(`/api/retours/${id}/statut`, "PATCH", { statut: nouveau });
+          toast.success(`${numero} : ${LABELS.statutRetour[nouveau]}`);
+          router.refresh();
+        } catch (err) {
+          setValeur(avant);
+          toast.error(err instanceof Error ? err.message : "Une erreur est survenue.");
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      {STATUTS_RETOUR.map((t) => (
+        <option key={t} value={t}>
+          {LABELS.statutRetour[t]}
+        </option>
+      ))}
+    </NativeSelect>
+  );
 }
 
 function colonnesRetours({ peutModifier, peutSupprimer, aujourdhui }: { peutModifier: boolean; peutSupprimer: boolean; aujourdhui: string }): Colonnes<RetourRow> {
@@ -82,7 +124,12 @@ function colonnesRetours({ peutModifier, peutSupprimer, aujourdhui }: { peutModi
       ),
     },
     { accessorKey: "consigneHT", header: (ctx) => <EnTete ctx={ctx} titre="Consigne HT" align="right" />, cell: ({ row }) => <div className="text-right tabular-nums">{row.original.consigneHT !== null ? eur(row.original.consigneHT) : "–"}</div> },
-    { accessorKey: "statut", header: (ctx) => <EnTete ctx={ctx} titre="Statut" />, cell: ({ row }) => <StatusBadge tone={TONE_RETOUR[row.original.statut]}>{LABELS.statutRetour[row.original.statut]}</StatusBadge> },
+    {
+      accessorKey: "statut",
+      header: (ctx) => <EnTete ctx={ctx} titre="Statut" />,
+      cell: ({ row }) =>
+        peutModifier ? <StatutRetourSelect id={row.original.id} numero={row.original.numero} statut={row.original.statut} /> : <StatusBadge tone={TONE_RETOUR[row.original.statut]}>{LABELS.statutRetour[row.original.statut]}</StatusBadge>,
+    },
     ...(peutModifier || peutSupprimer
       ? ([
           {
