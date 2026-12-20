@@ -42,7 +42,8 @@ export async function rappelsAEnvoyer(now = new Date()): Promise<RappelAEnvoyer[
   const out: RappelAEnvoyer[] = [];
   for (const c of campagnes) {
     for (const r of await rdvsDuJour(c.joursAvant!, now)) {
-      if (r.client.anonymiseLe) continue;
+      // Rendez-vous rapide sans client (texte libre) : aucun destinataire, pas de rappel.
+      if (!r.client || r.client.anonymiseLe) continue;
       out.push({
         rdvId: r.id,
         campagneId: c.id,
@@ -50,7 +51,7 @@ export async function rappelsAEnvoyer(now = new Date()): Promise<RappelAEnvoyer[
         canal: c.canal === "SMS" ? "SMS" : "EMAIL",
         debut: r.debut,
         client: nomClient(r.client),
-        vehicule: `${r.vehicule.marque} ${r.vehicule.modele} · ${r.vehicule.immatriculation}`,
+        vehicule: r.vehicule ? `${r.vehicule.marque} ${r.vehicule.modele} · ${r.vehicule.immatriculation}` : "",
         destinataire: c.canal === "SMS" ? r.client.phone : r.client.email,
       });
     }
@@ -69,7 +70,7 @@ export async function envoyerRappelValide(rdvId: string, campagneId: string, now
   const c = await db.campagne.findUnique({ where: { id: campagneId } });
   if (!c || c.type !== "AUTOMATIQUE" || !c.actif || c.joursAvant == null) throw new ApiError(404, "Campagne de rappel introuvable", "INTROUVABLE");
   const r = (await rdvsDuJour(c.joursAvant, now)).find((x) => x.id === rdvId);
-  if (!r || r.client.anonymiseLe) throw new ApiError(409, "Ce rappel n'est plus à envoyer aujourd'hui", "RAPPEL_PERIME");
+  if (!r || !r.client || r.client.anonymiseLe) throw new ApiError(409, "Ce rappel n'est plus à envoyer aujourd'hui", "RAPPEL_PERIME");
   const cle = cleRappel(r.id, c.joursAvant, c.canal);
   if (c.canal === "SMS") {
     if (!r.client.phone) throw new ApiError(400, "Ce client n'a pas de téléphone", "TELEPHONE_MANQUANT");
@@ -78,6 +79,6 @@ export async function envoyerRappelValide(rdvId: string, campagneId: string, now
   }
   if (!r.client.email) throw new ApiError(400, "Ce client n'a pas d'adresse e-mail : ajoutez-la sur sa fiche.", "EMAIL_MANQUANT");
   // Même modèle que le bouton « Rappel RDV » (Paramètres › Communication).
-  const mail = await emailRappelRdvModele(r);
+  const mail = await emailRappelRdvModele({ ...r, client: r.client });
   return envoyerEmail({ cle, clientId: r.clientId, template: c.template, destinataire: r.client.email, ...mail });
 }

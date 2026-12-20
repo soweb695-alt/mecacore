@@ -43,8 +43,8 @@ export default async function RendezVousPage({ searchParams }: { searchParams: P
 
   const events: PlanningEvent[] = rdvs.map((r) => ({
     id: r.id, debut: utcVersParis(r.debut), fin: utcVersParis(r.fin), userId: r.userId, collaborateur: r.user.firstName,
-    clientId: r.clientId, clientNom: nomClient(r.client), clientEmail: seulementMoi ? null : r.client.email, vehiculeId: r.vehiculeId,
-    vehicule: `${r.vehicule.marque} ${r.vehicule.modele} · ${r.vehicule.immatriculation}`, motif: r.motif, devisId: r.devisId, devisNumero: r.devis?.numero ?? null, statut: r.statut,
+    clientId: r.clientId, clientNom: r.client ? nomClient(r.client) : null, clientEmail: seulementMoi || !r.client ? null : r.client.email, vehiculeId: r.vehiculeId,
+    vehicule: r.vehicule ? `${r.vehicule.marque} ${r.vehicule.modele} · ${r.vehicule.immatriculation}` : null, motif: r.motif, devisId: r.devisId, devisNumero: r.devis?.numero ?? null, statut: r.statut,
   }));
   // Les collaborateurs inactifs qui portent encore des rendez-vous gardent leur couleur.
   const couleurs = Object.fromEntries([...rdvs.map((r) => [r.userId, couleurCollaborateur(r.userId, r.user.couleur)]), ...users.map((u) => [u.id, couleurCollaborateur(u.id, u.couleur)])]);

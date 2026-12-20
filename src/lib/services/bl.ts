@@ -24,8 +24,8 @@ export async function receptionnerBonCommande(id: string, lignes: { ligneId: str
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "BonCommande" WHERE id = ${id} FOR UPDATE`;
     const bc = await tx.bonCommande.findUnique({ where: { id }, include: { lignes: true } });
-    if (!bc) throw new ApiError(404, "Bon de commande introuvable", "INTROUVABLE");
-    if (bc.statut === "RECEPTIONNEE") throw new ApiError(409, "Ce bon de commande est déjà réceptionné", "STATUT_INVALIDE");
+    if (!bc) throw new ApiError(404, "Commande de pièces introuvable", "INTROUVABLE");
+    if (bc.statut === "RECEPTIONNEE") throw new ApiError(409, "Ces pièces à commander sont déjà réceptionnées", "STATUT_INVALIDE");
 
     for (const r of lignes) {
       if (r.quantite === 0) continue;
@@ -124,9 +124,9 @@ export async function marquerLivre(id: string) {
 /** Un bon de commande n'est modifiable ou supprimable que tant qu'aucune pièce n'a été reçue. */
 async function bonNonRecu(tx: Tx, id: string) {
   const bc = await tx.bonCommande.findUnique({ where: { id }, include: { lignes: true } });
-  if (!bc) throw new ApiError(404, "Bon de commande introuvable", "INTROUVABLE");
+  if (!bc) throw new ApiError(404, "Commande de pièces introuvable", "INTROUVABLE");
   if (bc.lignes.some((l) => l.quantiteRecue > 0) || bc.statut !== "EN_ATTENTE") {
-    throw new ApiError(409, "Ce bon de commande a déjà été réceptionné", "STATUT_INVALIDE");
+    throw new ApiError(409, "Ces pièces à commander ont déjà été réceptionnées", "STATUT_INVALIDE");
   }
   return bc;
 }

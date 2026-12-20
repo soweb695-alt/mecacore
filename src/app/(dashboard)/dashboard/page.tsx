@@ -177,13 +177,8 @@ export default async function DashboardPage() {
               <div key={r.id} className="flex items-center gap-3 py-2.5">
                 <span className="w-12 text-sm font-semibold tabular-nums">{heureFR(r.debut)}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">
-                    {r.vehicule.marque} {r.vehicule.modele}
-                  </div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {nomClient(r.client)}
-                    {r.motif ? ` · ${r.motif}` : ""}
-                  </div>
+                  <div className="truncate text-sm font-medium">{r.vehicule ? `${r.vehicule.marque} ${r.vehicule.modele}` : r.client ? nomClient(r.client) : (r.motif ?? "Rendez-vous")}</div>
+                  <div className="truncate text-xs text-muted-foreground">{[r.vehicule && r.client ? nomClient(r.client) : null, r.vehicule || r.client ? r.motif : null].filter(Boolean).join(" · ")}</div>
                 </div>
                 <StatusBadge tone={TONE_RDV[r.statut]}>{LABELS.statutRdv[r.statut]}</StatusBadge>
               </div>

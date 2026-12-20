@@ -41,8 +41,10 @@ describe("permissions RBAC", () => {
   });
 
   it("filtre la navigation par rôle", () => {
-    // Atelier : le planning avant les ordres de réparation.
-    expect(navFor(meca).map((i) => i.href)).toEqual(["/rendez-vous", "/ordres-reparation"]);
+    // Atelier : le planning avant les ordres de réparation, puis la sortie de pièces (menu à part).
+    expect(navFor(meca).map((i) => i.href)).toEqual(["/rendez-vous", "/ordres-reparation", "/sorties"]);
+    expect(navFor(secretariat).map((i) => i.href)).not.toContain("/sorties");
+    expect(can(meca, "create", "sortie")).toBe(true);
     expect(navFor(admin).map((i) => i.href).indexOf("/ordres-reparation")).toBeLessThan(navFor(admin).map((i) => i.href).indexOf("/rendez-vous"));
     expect(can(meca, "create", "rdv")).toBe(false);
     expect(navFor(secretariat).map((i) => i.href)).not.toContain("/parametres");

@@ -24,7 +24,9 @@ export type Resource =
   | "collaborateur"
   | "parametre"
   | "marge"
-  | "prixAchat";
+  | "prixAchat"
+  /** Sortie de pièces pour le garage (consommables), sans facturation. */
+  | "sortie";
 
 export interface PermissionUser {
   id: string;
@@ -39,7 +41,7 @@ const MATRIX: Record<Role, Partial<Record<Resource, Action[]>>> = {
       [
         "client", "vehicule", "piece", "tarif", "devis", "ordre", "photo", "facture",
         "paiement", "rdv", "bonCommande", "bonLivraison", "retour", "message", "campagne", "analyse", "collaborateur",
-        "parametre", "marge", "prixAchat",
+        "parametre", "marge", "prixAchat", "sortie",
       ] as Resource[]
     ).map((r) => [r, ALL]),
   ),
@@ -60,18 +62,21 @@ const MATRIX: Record<Role, Partial<Record<Resource, Action[]>>> = {
     message: ["read", "create"],
     campagne: ["read", "create", "update", "delete"],
     prixAchat: ["read", "update"],
+    sortie: ["read", "create"],
   },
   MECANICIEN: {
     ordre: ["read", "update"],
     photo: ["read", "create"],
     // Planning en lecture seule, limité à ses propres rendez-vous.
     rdv: ["read"],
+    // Sortie de consommables pour le garage (sans voir les prix) ; historique limité à ses propres sorties.
+    sortie: ["read", "create"],
   },
 };
 
 /** Ressources dont l'accès d'un mécanicien est limité à ses propres enregistrements. */
 const OWNED_ONLY: Partial<Record<Role, Resource[]>> = {
-  MECANICIEN: ["ordre", "photo", "rdv"],
+  MECANICIEN: ["ordre", "photo", "rdv", "sortie"],
 };
 
 export function isRole(value: unknown): value is Role {
@@ -142,12 +147,15 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/parametres", label: "Paramètres", icon: "settings", group: "Mon Garage", resource: "parametre" },
 ];
 
+/** Atelier : la sortie de pièces a son propre menu (le bureau la fait depuis Stocks). */
+export const NAV_SORTIE_ATELIER: NavItem = { href: "/sorties", label: "Sortie de pièces", icon: "package-minus", group: "Atelier", resource: "sortie" };
+
 export function navFor(user: PermissionUser): NavItem[] {
   const items = NAV_ITEMS.filter((item) => {
     // Le tableau de bord est réservé aux rôles qui ont accès aux clients (admin, secrétariat).
     return can(user, "read", item.resource);
   });
-  // Atelier : le planning avant les ordres de réparation.
-  if (user?.role === "MECANICIEN") return [...items.filter((i) => i.href === "/rendez-vous"), ...items.filter((i) => i.href !== "/rendez-vous")];
+  // Atelier : le planning avant les ordres de réparation, puis la sortie de pièces pour le garage (menu à part).
+  if (user?.role === "MECANICIEN") return [...items.filter((i) => i.href === "/rendez-vous"), ...items.filter((i) => i.href !== "/rendez-vous"), NAV_SORTIE_ATELIER];
   return items;
 }

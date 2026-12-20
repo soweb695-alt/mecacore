@@ -195,6 +195,7 @@ model User {
   fichesValidees FicheControle[]   @relation("FicheValidee")
   fichesTraitees FicheControle[]   @relation("FicheTraitee")
   retours        RetourPiece[]
+  sorties        SortieStock[]
 
   garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -302,6 +303,7 @@ model Piece {
   lignesCommande  LigneBonCommande[]
   lignesLivraison LigneBonLivraison[]
   retours         RetourPiece[]
+  sorties         SortieStock[]
   image           PieceImage?
 
   garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
@@ -435,6 +437,7 @@ model OrdreReparation {
   photos    PhotoOR[]
   fiche     FicheControle?
   retours   RetourPiece[]
+  sorties   SortieStock[]
 
   garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -695,8 +698,9 @@ model RendezVous {
   id         String    @id @default(cuid())
   /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
   tenantId   String    @default(dbgenerated())
-  clientId   String
-  vehiculeId String
+  /// Facultatifs : un rendez-vous rapide peut n'être qu'un texte libre (motif), client et véhicule rattachés plus tard.
+  clientId   String?
+  vehiculeId String?
   userId     String
   devisId    String?
   debut      DateTime
@@ -705,10 +709,10 @@ model RendezVous {
   statut     StatutRdv @default(PLANIFIE)
   createdAt  DateTime  @default(now())
 
-  client   Client   @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  vehicule Vehicule @relation(fields: [vehiculeId], references: [id], onDelete: Restrict)
-  user     User     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  devis    Devis?   @relation(fields: [devisId], references: [id], onDelete: SetNull)
+  client   Client?   @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  vehicule Vehicule? @relation(fields: [vehiculeId], references: [id], onDelete: Restrict)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  devis    Devis?    @relation(fields: [devisId], references: [id], onDelete: SetNull)
 
   garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -1088,6 +1092,7 @@ model Garage {
   ficheControles     FicheControle[]
   pointFiches        PointFiche[]
   retourPieces       RetourPiece[]
+  sortiesStock       SortieStock[]
   categoriePieces    CategoriePiece[]
 
   @@index([statut])
@@ -1115,17 +1120,40 @@ model SuperAdmin {
 /// Lien d'inscription envoyé par le Super Admin (valable 7 jours, une seule fois). Table de la plateforme (sans garage).
 /// Seule l'empreinte SHA-256 du jeton est conservée : le lien complet n'est visible qu'au moment de l'envoi.
 model InvitationGarage {
-  id         String    @id @default(cuid())
-  email      String
-  nomGarage  String
-  jetonHash  String    @unique
-  expireLe   DateTime
-  envoyeLe   DateTime  @default(now())
-  utiliseLe  DateTime?
-  annuleLe   DateTime?
+  id        String    @id @default(cuid())
+  email     String
+  nomGarage String
+  jetonHash String    @unique
+  expireLe  DateTime
+  envoyeLe  DateTime  @default(now())
+  utiliseLe DateTime?
+  annuleLe  DateTime?
   /// Garage créé avec ce lien.
-  garageId   String?
-  createdAt  DateTime  @default(now())
+  garageId  String?
+  createdAt DateTime  @default(now())
 
   @@index([email])
+}
+
+/// Pièce prise dans le stock pour le garage (consommable : nettoyant freins, chiffons…), non facturée au client.
+/// Le stock baisse (il peut devenir négatif : alerte) ; un ordre de réparation peut être indiqué pour mémoire.
+model SortieStock {
+  id        String   @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId  String   @default(dbgenerated())
+  pieceId   String
+  quantite  Int
+  motif     String?
+  ordreId   String?
+  userId    String
+  createdAt DateTime @default(now())
+
+  piece Piece            @relation(fields: [pieceId], references: [id], onDelete: Restrict)
+  ordre OrdreReparation? @relation(fields: [ordreId], references: [id], onDelete: SetNull)
+  user  User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([pieceId])
 }

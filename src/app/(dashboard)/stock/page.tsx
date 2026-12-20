@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { Download, Plus, Upload } from "lucide-react";
+import { Download, History, Plus, Upload } from "lucide-react";
+import Link from "next/link";
 import { FormDialog } from "@/components/forms/form-dialog";
 import { PageHeader } from "@/components/page-header";
 import { LienTelechargement } from "@/components/telechargement";
 import { ImportPieces } from "@/components/stock/import-pieces";
 import { PieceForm } from "@/components/stock/piece-form";
+import { SortieButton } from "@/components/stock/sortie-form";
 import { StockTable } from "@/components/stock/stock-table";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { Prisma } from "@/generated/prisma/client";
@@ -61,6 +63,13 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         }
         actions={
           <>
+            {can(user, "create", "sortie") && <SortieButton />}
+            {can(user, "read", "sortie") && (
+              <Link href="/stock/sorties" className={buttonVariants({ variant: "ghost" })}>
+                <History aria-hidden />
+                Sorties garage
+              </Link>
+            )}
             {can(user, "export", "piece") && (
               <>
                 <LienTelechargement href={`/api/stock/export?format=xlsx${filtresExport}`}>

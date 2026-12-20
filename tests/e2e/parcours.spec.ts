@@ -132,7 +132,7 @@ test("4. le mécanicien n'accède ni aux marges ni aux prix d'achat", async ({ p
   expect(await fond()).toBe("rgb(255, 255, 255)");
   await expect(page.getByText("Atelier", { exact: true }).first()).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Navigation principale" });
-  await expect(nav.getByRole("link")).toHaveCount(2);
+  await expect(nav.getByRole("link")).toHaveCount(3); // Planning, Ordres de réparation, Sortie de pièces
   // Planning d'abord : c'est la page d'accueil de l'atelier (vue Jour), puis les ordres de réparation.
   await expect(page).toHaveURL(/\/rendez-vous$/);
   await expect(page.getByRole("heading", { name: "Mon planning" })).toBeVisible();
@@ -678,12 +678,12 @@ test("20. Paramètres : facturation, modèle d'e-mail avec variable, catégories
   await expect(d.getByLabel("Seuil d'alerte")).toHaveValue("5");
   await page.keyboard.press("Escape");
 
-  // Livraisons et commandes : les bons de livraison avant les bons de commande.
+  // Livraisons et commandes : les bons de livraison avant les Pièces à commander.
   await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Livraisons et commandes" }).click();
   await expect(page.getByRole("heading", { name: "Livraisons et commandes" })).toBeVisible();
-  await expect(page.getByText("Bons de commande", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pièces à commander", { exact: true })).toBeVisible();
   const titres = await page.locator("[data-slot=card-title]").allTextContents();
-  expect(titres.findIndex((t) => t.startsWith("Bons de livraison"))).toBeLessThan(titres.findIndex((t) => t.startsWith("Bons de commande")));
+  expect(titres.findIndex((t) => t.startsWith("Bons de livraison"))).toBeLessThan(titres.findIndex((t) => t.startsWith("Pièces à commander")));
 });
 
 test("21. devis : descriptif d'une ligne de tarif, modifiable et conservé", async ({ page }) => {
@@ -819,4 +819,59 @@ test("23. devis : section avec son total, conservée à l'enregistrement", async
   await expect(page).toHaveURL(/\/devis\/[a-z0-9]+$/);
   await expect(page.getByLabel("Titre de la section")).toHaveValue("Freinage");
   await expect(page.getByText("Total Freinage")).toBeVisible();
+});
+
+test("24. planning : rendez-vous rapide en texte libre, puis client créé à la volée ; facture : nouveau client", async ({ page }) => {
+  await login(page, E2E.secretariat.email, E2E.secretariat.password);
+  await page.goto("/rendez-vous");
+  await page.getByRole("button", { name: "Nouveau RDV" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("Rendez-vous (texte libre)").fill("M. Rapide, Clio, freins");
+  await d.getByRole("combobox", { name: "Collaborateur" }).click();
+  await d.getByRole("option", { name: "Youssef Amrani" }).click();
+  await d.getByLabel("Début").fill("18:00");
+  await d.getByLabel("Fin").fill("19:00");
+  await d.getByRole("button", { name: "Créer le rendez-vous" }).click();
+  await expect(page.getByText("Rendez-vous créé")).toBeVisible();
+  await page.getByText("M. Rapide, Clio, freins").first().click();
+  await expect(page.getByText(/Rendez-vous rapide : aucun client rattaché/)).toBeVisible();
+  await page.getByRole("button", { name: "Modifier" }).click();
+  const m = page.getByRole("dialog");
+  await m.getByRole("button", { name: "Nouveau client" }).click();
+  await m.getByLabel("Prénom", { exact: true }).fill("Paul");
+  await m.getByLabel("Nom", { exact: true }).fill("Rapide");
+  await m.getByLabel("Téléphone").fill("06 00 00 00 01");
+  await m.getByRole("button", { name: "Créer le client" }).click();
+  await expect(m.getByText("Paul Rapide")).toBeVisible();
+  await m.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("Rendez-vous modifié")).toBeVisible();
+
+  await page.goto("/factures/nouvelle");
+  await page.getByRole("button", { name: "Nouveau client" }).click();
+  const f = page.getByRole("dialog");
+  await f.getByLabel("Type de client").selectOption("PRO");
+  await f.getByLabel("Société").fill("Transports Rapides");
+  await f.getByLabel("E-mail (facultatif)").fill("compta@rapides.fr");
+  await f.getByRole("button", { name: "Créer le client" }).click();
+  await expect(page.getByText("Transports Rapides")).toBeVisible();
+});
+
+test("25. atelier : sortie d'une pièce pour le garage (menu à part), visible par le Magasin", async ({ page }) => {
+  await login(page, E2E.mecanicien.email, E2E.mecanicien.password);
+  await page.getByRole("link", { name: "Sortie de pièces" }).click();
+  await expect(page).toHaveURL(/\/sorties$/);
+  await page.getByLabel("Rechercher la pièce").fill("E2E-PLAQ");
+  await page.getByRole("option", { name: /E2E-PLAQ/ }).click();
+  await page.getByLabel("Quantité").fill("50");
+  await expect(page.getByText(/Stock insuffisant/)).toBeVisible();
+  await page.getByLabel("Motif (facultatif)").fill("Essai atelier");
+  await page.getByRole("button", { name: "Enregistrer la sortie" }).click();
+  await expect(page.getByText(/Sortie enregistrée/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Essai atelier" })).toBeVisible();
+  await logout(page);
+
+  await login(page, E2E.secretariat.email, E2E.secretariat.password);
+  await page.goto("/stock");
+  await page.getByRole("link", { name: "Sorties garage" }).click();
+  await expect(page.getByRole("cell", { name: "Essai atelier" })).toBeVisible();
 });
