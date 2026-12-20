@@ -24,8 +24,9 @@ export default async function CampagnesPage() {
     db.campagne.findMany({ where: { type: "AUTOMATIQUE" }, orderBy: { joursAvant: "desc" } }),
     compterDestinataires(),
   ]);
-  const params = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { expediteurEmail: true } });
-  const brevo = configBrevo(params?.expediteurEmail) !== null;
+  const params = await db.parametreGarage.findUnique({ where: { tenantId: await garageCourant() }, select: { expediteurEmail: true, gmailAdresse: true } });
+  // Envoi configuré : compte Gmail du garage, ou Brevo.
+  const brevo = !!params?.gmailAdresse || configBrevo(params?.expediteurEmail) !== null;
   const edition = can(user, "update", "campagne");
 
   return (
@@ -52,7 +53,7 @@ export default async function CampagnesPage() {
       />
       {!brevo && (
         <p role="note" className="mb-4 rounded-lg bg-warning-bg px-4 py-3 text-sm text-warning">
-          L&apos;envoi d&apos;e-mails n&apos;est pas encore configuré (Brevo, voir Mon Garage) : vous pouvez préparer des campagnes, mais pas les envoyer.
+          L&apos;envoi d&apos;e-mails n&apos;est pas encore configuré (Gmail ou Brevo, voir Mon Garage) : vous pouvez préparer des campagnes, mais pas les envoyer.
         </p>
       )}
       <Card className="mb-4">

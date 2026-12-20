@@ -4,6 +4,8 @@ export interface EnvoiResultat {
   ok: boolean;
   simulation?: boolean;
   erreur?: string;
+  /** Identifiant Brevo du message accepté (à retrouver dans Brevo › Logs transactionnels). */
+  messageId?: string;
 }
 
 const API = "https://api.brevo.com/v3";
@@ -74,19 +76,31 @@ export async function envoyerEmailBrevo(opts: {
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return { ok: false, erreur: await erreurBrevo(res) };
-    return { ok: true };
+    let messageId: string | undefined;
+    try {
+      const corps = (await res.json()) as { messageId?: unknown };
+      if (typeof corps?.messageId === "string") messageId = corps.messageId.slice(0, 200);
+    } catch {
+      /* réponse sans corps */
+    }
+    return { ok: true, messageId };
   } catch {
     return { ok: false, erreur: "Brevo : service injoignable" };
   }
 }
 
 /** Vérifie la clé API (compte Brevo) sans rien envoyer. */
-export async function verifierCompteBrevo(): Promise<{ ok: true; compte: string; entreprise: string | null } | { ok: false; erreur: string }> {
+export async function verifierCompteBrevo(): Promise<{ ok: true; compte: string | null; entreprise: string | null; restreint?: boolean } | { ok: false; erreur: string }> {
   const cle = process.env.BREVO_API_KEY?.trim();
   if (!cle) return { ok: false, erreur: "Clé BREVO_API_KEY absente" };
   try {
     const res = await fetch(`${API}/account`, { headers: { "api-key": cle, Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return { ok: false, erreur: await erreurBrevo(res) };
+    if (!res.ok) {
+      const erreur = await erreurBrevo(res);
+      // Clé aux droits limités : reconnue par Brevo, mais sans accès aux informations du compte (l'envoi peut marcher).
+      if (res.status === 403 && /not authorized for resource/i.test(erreur)) return { ok: true, compte: null, entreprise: null, restreint: true };
+      return { ok: false, erreur };
+    }
     const c = (await res.json()) as { email?: string; companyName?: string };
     return { ok: true, compte: c.email ?? "compte Brevo", entreprise: c.companyName ?? null };
   } catch {

@@ -867,6 +867,10 @@ model ParametreGarage {
   /// Paramètres › Communication : expéditeur des e-mails (vide : nom du garage / adresse de l'hébergeur).
   expediteurNom          String?
   expediteurEmail        String?
+  /// Envoi des e-mails par le compte Gmail du garage (au lieu de Brevo) : adresse et mot de passe d'application
+  /// Google, chiffré (AES-256-GCM, clé dérivée du secret de l'application). Vide : envoi par Brevo.
+  gmailAdresse           String?
+  gmailMotDePasse        String?
   /// Paramètres › Stocks : seuil d'alerte proposé pour une nouvelle pièce.
   seuilAlerteDefaut      Int             @default(5)
   /// Ancienne clé de stockage du logo (S3 / disque). Remplacée par `logoData`, gardée pour les logos déjà envoyés.

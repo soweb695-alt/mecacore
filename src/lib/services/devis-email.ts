@@ -35,7 +35,7 @@ export async function envoyerDevisParEmail(id: string) {
     attachments: [{ name: `${devis.numero}.pdf`, content: Buffer.from(doc.pdf) }],
   });
   if (res === "simulation") {
-    throw new ApiError(503, "L'envoi d'e-mails n'est pas configuré (Brevo : voir Mon Garage › Envoi des e-mails). Le devis reste en brouillon.", "EMAIL_NON_CONFIGURE");
+    throw new ApiError(503, "L'envoi d'e-mails n'est pas configuré (Gmail ou Brevo : voir Mon Garage › Envoi des e-mails). Le devis reste en brouillon.", "EMAIL_NON_CONFIGURE");
   }
   if (res !== "envoye") throw new ApiError(502, "L'e-mail n'a pas pu être envoyé. Le devis reste en brouillon.", "EMAIL_ECHEC");
   await db.devis.updateMany({ where: { id, statut: "BROUILLON" }, data: { statut: "ENVOYE" } });

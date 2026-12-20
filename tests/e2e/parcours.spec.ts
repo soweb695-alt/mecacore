@@ -290,7 +290,7 @@ test("11. onglet Campagnes : le Magasin prépare une campagne e-mail", async ({ 
   await d.getByRole("button", { name: "Créer la campagne" }).click();
   await expect(page.getByText("Campagne créée")).toBeVisible();
   await expect(page.getByRole("row", { name: /Pneus hiver/ }).getByText("Brouillon")).toBeVisible();
-  await expect(page.getByText(/pas encore configuré \(Brevo, voir Mon Garage\)/)).toBeVisible();
+  await expect(page.getByText(/pas encore configuré \(Gmail ou Brevo, voir Mon Garage\)/)).toBeVisible();
 });
 
 test("12. OR : travaux, fiche de contrôle et kilométrage par l'atelier, puis facture brouillon émise par le Magasin", async ({ page }) => {
