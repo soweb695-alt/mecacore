@@ -471,8 +471,14 @@ test("13. administrateur : Mon Garage (coordonnées, IBAN / BIC), points de cont
   await expect(page).toHaveURL(/\/factures\/[a-z0-9]+$/);
   await expect(page.getByRole("heading", { name: /Facture à émettre/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Supprimer le brouillon" })).toBeVisible();
-  const [apercu] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Aperçu PDF" }).click()]);
-  await expect.poll(() => apercu.url()).toMatch(/\/api\/factures\/[a-z0-9]+\/pdf$/);
+  // Le PDF est vérifié par la réponse du serveur : selon le navigateur, il s'affiche ou se télécharge (Chromium sans interface).
+  const [apercu, pdfApercu] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.context().waitForEvent("response", (r) => /\/api\/factures\/[a-z0-9]+\/pdf$/.test(r.url())),
+    page.getByRole("button", { name: "Aperçu PDF" }).click(),
+  ]);
+  expect(pdfApercu.status()).toBe(200);
+  expect(pdfApercu.headers()["content-type"]).toBe("application/pdf");
   await apercu.close();
   await page.getByRole("button", { name: "Émettre la facture" }).click();
   await expect(page.getByText("saisie manuelle")).toBeVisible();
