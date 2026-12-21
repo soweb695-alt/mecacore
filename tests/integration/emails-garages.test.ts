@@ -1,7 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as etatBrevo, POST as testBrevo } from "@/app/api/integrations/email/route";
-import { db } from "@/lib/db";
 import { avecGarage } from "@/lib/tenant";
 import { creerGarage, resetDb, seedBase, GARAGE_TEST } from "./helpers";
 
