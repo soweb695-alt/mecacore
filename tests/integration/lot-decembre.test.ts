@@ -16,6 +16,7 @@ import { piecesACommander } from "@/lib/services/a-commander";
 import { creerDevis, modifierDevis, validerDevis } from "@/lib/services/devis";
 import { creerFactureDepuisDevis, emettreBrouillon } from "@/lib/services/factures";
 import { creerRetour } from "@/lib/services/retours";
+import { sortirPiece } from "@/lib/services/sorties";
 import { ajouterProprietaire, changerProprietaire, estProprietaire, listerProprietaires } from "@/lib/services/proprietaires";
 import { terminerOrdre } from "@/lib/services/ordres";
 import { creneau, ligne, resetDb, seedBase, GARAGE_TEST } from "./helpers";
@@ -124,15 +125,41 @@ describe("devis validé modifiable jusqu'à l'émission de la facture", () => {
 });
 
 describe("tableau de bord : pièces à commander", () => {
-  it("d'abord les pièces manquantes pour un client, avec le prochain rendez-vous du devis", async () => {
-    const { id } = await mecanique([ligne(b.p1.id, 7)]); // stock 5 → -2
-    const rdv = creneau(b.meca.id);
-    await validerDevis(id, rdv);
+  it("d'abord les pièces manquantes pour un devis validé, avec son numéro, son client et son prochain rendez-vous", async () => {
+    const d = await mecanique([ligne(b.p1.id, 7)]); // stock 5 → -2
+    await validerDevis(d.id, creneau(b.meca.id));
     const r = await piecesACommander(8, new Date("2000-01-01T00:00:00Z"));
-    expect(r.manquantes).toHaveLength(1);
-    expect(r.manquantes[0]).toMatchObject({ pieceId: b.p1.id, quantite: 2, rdv: { client: "Jean Durand" } });
-    expect(r.manquantes[0].commande).not.toBeNull();
+    expect(r.devis).toHaveLength(1);
+    expect(r.devis[0]).toMatchObject({ pieceId: b.p1.id, quantite: 2, devis: { id: d.id }, autresDevis: 0, client: "Jean Durand", rdv: { debut: expect.any(Date) } });
+    expect(r.devis[0].commande).not.toBeNull();
     expect(r.autres.find((p) => p.pieceId === b.p1.id)).toBeUndefined();
+  });
+
+  it("une pièce d'un devis non validé n'apparaît jamais (ni manquante, ni à commander)", async () => {
+    await mecanique([ligne(b.p1.id, 7)]);
+    await creerDevis(b.user.id, { type: "PIECE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p2.id, 9)] });
+    const r = await piecesACommander(8, new Date("2000-01-01T00:00:00Z"));
+    expect(r.devis).toEqual([]);
+    expect(r.autres).toEqual([]);
+    expect((await db.piece.findUniqueOrThrow({ where: { id: b.p1.id } })).stock).toBe(5);
+  });
+
+  it("le rendez-vous le plus proche passe en premier ; les autres pièces indiquent leur origine", async () => {
+    const loin = await mecanique([ligne(b.p1.id, 6)]);
+    const proche = await mecanique([ligne(b.p2.id, 6)]);
+    await validerDevis(loin.id, { mecanicienId: b.meca.id, rdv: { debut: "2027-06-20T09:00", fin: "2027-06-20T10:00" } });
+    await validerDevis(proche.id, { mecanicienId: b.meca.id, rdv: { debut: "2027-06-10T09:00", fin: "2027-06-10T10:00" } });
+    const r = await piecesACommander(8, new Date("2000-01-01T00:00:00Z"));
+    expect(r.devis.map((p) => p.devis.id)).toEqual([proche.id, loin.id]);
+
+    // Sortie pour le garage sous le seuil d'alerte, et commande faite à la main.
+    const nettoyant = await db.piece.create({ data: { reference: "NET", nom: "Nettoyant freins", prixVenteHT: 5, stock: 3, seuilAlerte: 2 } });
+    const ampoule = await db.piece.create({ data: { reference: "H7", nom: "Ampoule H7", prixVenteHT: 5, stock: 10 } });
+    await sortirPiece({ id: b.user.id, role: "SECRETARIAT" }, { pieceId: nettoyant.id, quantite: 2 });
+    await db.bonCommande.create({ data: { numero: "BC-MAIN", fournisseur: "Oscaro", lignes: { create: [{ pieceId: ampoule.id, quantite: 4 }] } } });
+    const autres = (await piecesACommander(8, new Date("2000-01-01T00:00:00Z"))).autres;
+    expect(autres.find((p) => p.pieceId === nettoyant.id)).toMatchObject({ origine: "SORTIE_GARAGE" });
+    expect(autres.find((p) => p.pieceId === ampoule.id)).toMatchObject({ origine: "MANUELLE", quantite: 4 });
   });
 });
 

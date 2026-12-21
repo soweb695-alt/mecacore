@@ -16,9 +16,12 @@ import { LABELS, StatusBadge, TONE_RDV } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api } from "@/lib/client-api";
+import { COOKIE_VUE_TABLEAU, type VueTableau } from "@/lib/planning-tableau";
+import { SemaineLunSam, TroisJours } from "@/components/rdv/vues-tableau";
 import "./planning.css";
 
 export type VuePlanning = "month" | "week" | "day";
+
 
 export interface PlanningEvent {
   id: string;
@@ -48,7 +51,9 @@ interface CalEvent {
 }
 
 interface Props {
-  vue: VuePlanning;
+  vue: VuePlanning | VueTableau;
+  /** « tableau » : planning du tableau de bord (3 jours / Semaine lundi-samedi, navigation dans le tableau de bord). */
+  contexte?: "planning" | "tableau";
   jour: string;
   events: PlanningEvent[];
   /** userId → couleur #rrggbb */
@@ -66,6 +71,9 @@ const MESSAGES: Messages<CalEvent> = {
   previous: "Précédent", next: "Suivant", yesterday: "Hier", tomorrow: "Demain", today: "Aujourd'hui", agenda: "Agenda",
   noEventsInRange: "Aucun rendez-vous sur cette période.", showMore: (n) => `+${n} autre${n > 1 ? "s" : ""}`,
 };
+
+const MESSAGES_TABLEAU: Messages<CalEvent> = { ...MESSAGES, work_week: "3 jours", week: "Semaine" };
+const VUES_TABLEAU = { work_week: TroisJours, week: SemaineLunSam };
 
 const FORMATS: Formats = {
   timeGutterFormat: "HH:mm",
@@ -97,7 +105,8 @@ function Evenement({ event }: EventProps<CalEvent>) {
   );
 }
 
-export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModifier, peutEnvoyer = false }: Props) {
+export function Planning({ vue, contexte = "planning", jour, events, couleurs, collaborateurs, peutModifier, peutEnvoyer = false }: Props) {
+  const tableau = contexte === "tableau";
   const router = useRouter();
   const [form, setForm] = useState<RdvInitial | null>(null);
   const [detail, setDetail] = useState<PlanningEvent | null>(null);
@@ -117,8 +126,11 @@ export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModi
     className: [classeCollab(event.rdv.userId), (event.rdv.statut === "ANNULE" || event.rdv.statut === "NO_SHOW") && "rdv-inactif"].filter(Boolean).join(" "),
   });
 
-  function aller(v: VuePlanning, d: Date) {
-    router.push(`/rendez-vous?vue=${v}&date=${format(d, "yyyy-MM-dd")}`);
+  function aller(v: string, d: Date) {
+    if (!tableau) return router.push(`/rendez-vous?vue=${v}&date=${format(d, "yyyy-MM-dd")}`);
+    // Le dernier choix « 3 jours » / « Semaine » est retenu (un an) ; le tableau de bord ne remonte pas en haut.
+    document.cookie = `${COOKIE_VUE_TABLEAU}=${v === "week" ? "semaine" : "3j"}; path=/; max-age=31536000; samesite=lax`;
+    router.push(`/dashboard?planning=${v === "week" ? "semaine" : "3j"}&date=${format(d, "yyyy-MM-dd")}`, { scroll: false });
   }
 
   async function statut(id: string, s: PlanningEvent["statut"]) {
@@ -156,14 +168,14 @@ export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModi
         <ShadcnBigCalendar<CalEvent>
           localizer={localizer}
           culture="fr"
-          messages={MESSAGES}
+          messages={tableau ? MESSAGES_TABLEAU : MESSAGES}
           formats={FORMATS}
           events={calEvents}
-          views={["month", "week", "day"]}
+          views={tableau ? VUES_TABLEAU : ["month", "week", "day"]}
           view={vue}
           date={versDate(jour)}
-          onView={(v) => aller(v as VuePlanning, versDate(jour))}
-          onNavigate={(d, v) => aller(v as VuePlanning, d)}
+          onView={(v) => aller(v, versDate(jour))}
+          onNavigate={(d, v) => aller(v, d)}
           min={MIN}
           max={MAX}
           step={15}
@@ -180,7 +192,7 @@ export function Planning({ vue, jour, events, couleurs, collaborateurs, peutModi
             const horaire = start.getHours() !== 0 || end.getHours() !== 0;
             setForm({ jour: format(start, "yyyy-MM-dd"), debut: horaire ? format(start, "HH:mm") : "09:00", fin: horaire ? format(end, "HH:mm") : "10:00" });
           }}
-          style={{ height: 720, minWidth: 760 }}
+          style={{ height: tableau ? 600 : 720, minWidth: 760 }}
         />
       </div>
 
