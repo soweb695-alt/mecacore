@@ -881,3 +881,29 @@ test("25. atelier : sortie d'une pièce pour le garage (menu à part), visible p
   await page.getByRole("link", { name: "Sorties garage" }).click();
   await expect(page.getByRole("cell", { name: "Essai atelier" })).toBeVisible();
 });
+
+test("26. tableau de bord : chiffres en bandeau, Pièces à commander en premier, planning 3 jours / Semaine retenu", async ({ page }) => {
+  await login(page, E2E.secretariat.email, E2E.secretariat.password);
+  await page.goto("/dashboard");
+  await expect(page.getByText("Chiffre d'affaires du mois")).toBeVisible();
+  const titres = await page.locator("[data-slot=card-title]").allTextContents();
+  expect(titres.indexOf("Pièces à commander")).toBeGreaterThanOrEqual(0);
+  expect(titres.indexOf("Pièces à commander")).toBeLessThan(titres.indexOf("Planning"));
+  expect(titres.indexOf("Planning")).toBeLessThan(titres.indexOf("À traiter"));
+  // La sortie du parcours 25 (sous le seuil d'alerte) est à commander.
+  await expect(page.getByRole("row", { name: /E2E-PLAQ/ })).toBeVisible();
+
+  // 3 jours par défaut, puis Semaine du lundi au samedi ; le choix est retenu.
+  await expect(page.locator(".rbc-time-header .rbc-header")).toHaveCount(3);
+  await page.getByRole("button", { name: "Semaine", exact: true }).click();
+  await expect(page).toHaveURL(/planning=semaine/);
+  await expect(page.locator(".rbc-time-header .rbc-header")).toHaveCount(6);
+  await page.goto("/dashboard");
+  await expect(page.locator(".rbc-time-header .rbc-header")).toHaveCount(6);
+  await page.getByRole("button", { name: "3 jours", exact: true }).click();
+  await expect(page.locator(".rbc-time-header .rbc-header")).toHaveCount(3);
+
+  // Création d'un rendez-vous depuis le tableau de bord.
+  await page.getByRole("button", { name: "Nouveau RDV" }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Nouveau rendez-vous" })).toBeVisible();
+});
