@@ -91,6 +91,9 @@
     },
     "next-auth": {
       "nodemailer": "$nodemailer"
+    },
+    "prisma": {
+      "mysql2": "^3.27.0"
     }
   }
 }
