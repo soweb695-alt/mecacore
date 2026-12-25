@@ -95,6 +95,14 @@ enum ModePaiement {
   CHEQUE
   VIREMENT
   PLUSIEURS_FOIS
+  /// Avoir du client déduit de la facture (« Utiliser l'avoir »).
+  AVOIR
+}
+
+/// Avoir : remboursé au client, ou à déduire d'une prochaine facture (proposé au paiement).
+enum RemboursementAvoir {
+  REMBOURSE
+  A_DEDUIRE
 }
 
 enum TypeRemise {
@@ -197,7 +205,9 @@ model User {
   retours        RetourPiece[]
   sorties        SortieStock[]
 
-  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  garage        Garage         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  demandesDevis DemandeDevis[]
+  avoirs        Avoir[]
 
   @@index([tenantId])
 }
@@ -237,6 +247,8 @@ model Client {
 
   garage            Garage                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   vehiculesPossedes ProprietaireVehicule[]
+  demandesDevis     DemandeDevis[]
+  avoirs            Avoir[]
 
   @@unique([tenantId, refExterne])
   @@index([lastName])
@@ -267,7 +279,8 @@ model Vehicule {
   proprietaires ProprietaireVehicule[]
   rendezVous    RendezVous[]
 
-  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  garage        Garage         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  demandesDevis DemandeDevis[]
 
   @@unique([tenantId, immatriculation])
   @@index([clientId])
@@ -292,6 +305,10 @@ model Piece {
   seuilAlerte        Int       @default(0)
   /// Faux : la pièce ne déclenche aucune alerte de seuil (liste, tableau de bord, devis) ni bon de commande automatique.
   alerteActive       Boolean   @default(true)
+  /// Pièce consignée (batterie, échange standard…) : une ligne « Consigne » s'ajoute sous la pièce sur le devis et la facture.
+  consignee          Boolean   @default(false)
+  /// Montant de la consigne TTC (TVA 20 %), facultatif.
+  montantConsigneTTC Decimal?  @db.Decimal(10, 2)
   /// Date du dernier envoi d'image (null : pas d'image). Sert aussi de version pour le cache navigateur.
   imageMaj           DateTime?
   taillePneu         String?
@@ -371,7 +388,8 @@ model Devis {
   bonLivraison BonLivraison?
   rendezVous   RendezVous[]
 
-  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  garage  Garage        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  demande DemandeDevis?
 
   @@unique([tenantId, numero])
   @@index([clientId])
@@ -416,23 +434,25 @@ model LigneDevis {
 }
 
 model OrdreReparation {
-  id             String      @id @default(cuid())
+  id                    String      @id @default(cuid())
   /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
-  tenantId       String      @default(dbgenerated())
-  numero         String
-  devisId        String      @unique
-  userId         String?
-  statut         StatutOrdre @default(EN_ATTENTE_SIGNATURE)
-  signatureUrl   String?
+  tenantId              String      @default(dbgenerated())
+  numero                String
+  devisId               String      @unique
+  userId                String?
+  statut                StatutOrdre @default(EN_ATTENTE_SIGNATURE)
+  signatureUrl          String?
   /// Signature du client (PNG), enregistrée en base. Null : ancienne signature du stockage de fichiers.
-  signatureData  Bytes?
-  signeLe        DateTime?
+  signatureData         Bytes?
+  signeLe               DateTime?
   /// Kilométrage relevé par l'atelier en terminant l'OR (repris sur la facture).
   /// Devis modifié après la validation : signalé à l'atelier (badge « Devis modifié ») jusqu'à ce qu'il en prenne connaissance.
-  devisModifieLe DateTime?
-  kilometrage    Int?
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  devisModifieLe        DateTime?
+  kilometrage           Int?
+  /// « Pièces à préparer » : document imprimé (la ligne disparaît de la liste 2 jours après).
+  preparationImprimeeLe DateTime?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
 
   devis     Devis          @relation(fields: [devisId], references: [id], onDelete: Restrict)
   user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -530,13 +550,17 @@ model BonCommande {
 }
 
 model LigneBonCommande {
-  id            String @id @default(cuid())
+  id              String    @id @default(cuid())
   /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
-  tenantId      String @default(dbgenerated())
-  bonCommandeId String
-  pieceId       String
-  quantite      Int
-  quantiteRecue Int    @default(0)
+  tenantId        String    @default(dbgenerated())
+  bonCommandeId   String
+  pieceId         String
+  quantite        Int
+  quantiteRecue   Int       @default(0)
+  /// Pièce commandée au fournisseur (menu « Commander » : J, J+1 ou date libre) ; vide = encore à commander.
+  commandeeLe     DateTime?
+  /// Livraison prévue (jour, heure de Paris).
+  livraisonPrevue DateTime? @db.Date
 
   bonCommande BonCommande @relation(fields: [bonCommandeId], references: [id], onDelete: Cascade)
   piece       Piece       @relation(fields: [pieceId], references: [id], onDelete: Restrict)
@@ -548,18 +572,20 @@ model LigneBonCommande {
 }
 
 model BonLivraison {
-  id            String          @id @default(cuid())
+  id                    String          @id @default(cuid())
   /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
-  tenantId      String          @default(dbgenerated())
-  numero        String
-  bonCommandeId String?
-  clientId      String?
-  devisId       String?         @unique
-  factureId     String?
-  statut        StatutLivraison @default(EN_ATTENTE)
-  dateLivraison DateTime        @default(now())
-  livreLe       DateTime?
-  createdAt     DateTime        @default(now())
+  tenantId              String          @default(dbgenerated())
+  numero                String
+  bonCommandeId         String?
+  clientId              String?
+  devisId               String?         @unique
+  factureId             String?
+  statut                StatutLivraison @default(EN_ATTENTE)
+  dateLivraison         DateTime        @default(now())
+  livreLe               DateTime?
+  /// « Pièces à préparer » : document imprimé (la ligne disparaît de la liste 2 jours après).
+  preparationImprimeeLe DateTime?
+  createdAt             DateTime        @default(now())
 
   bonCommande BonCommande?        @relation(fields: [bonCommandeId], references: [id], onDelete: SetNull)
   client      Client?             @relation(fields: [clientId], references: [id], onDelete: SetNull)
@@ -640,7 +666,8 @@ model Facture {
   bonsLivraison BonLivraison[]
   relances      RelanceFacture[]
 
-  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  garage Garage  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  avoirs Avoir[]
 
   @@unique([tenantId, numero])
   @@index([clientId])
@@ -675,7 +702,8 @@ model LigneFacture {
 
   facture Facture @relation(fields: [factureId], references: [id], onDelete: Cascade)
 
-  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  garage      Garage       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  lignesAvoir LigneAvoir[]
 
   @@index([factureId])
   @@index([pieceId])
@@ -692,8 +720,11 @@ model Paiement {
   datePaiement DateTime     @default(now())
   nombreFois   Int?
   reference    String?
+  /// Paiement par un avoir du client (« Utiliser l'avoir »).
+  avoirId      String?
 
   facture Facture @relation(fields: [factureId], references: [id], onDelete: Restrict)
+  avoir   Avoir?  @relation(fields: [avoirId], references: [id], onDelete: Restrict)
 
   garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -1106,6 +1137,9 @@ model Garage {
   retourPieces           RetourPiece[]
   sortiesStock           SortieStock[]
   categoriePieces        CategoriePiece[]
+  demandesDevis          DemandeDevis[]
+  avoirs                 Avoir[]
+  lignesAvoir            LigneAvoir[]
 
   @@index([statut])
 }
@@ -1189,5 +1223,91 @@ model ProprietaireVehicule {
 
   @@index([vehiculeId])
   @@index([clientId])
+  @@index([tenantId])
+}
+
+/// Devis à traiter : demande notée rapidement (texte libre, client et véhicule facultatifs), avant de faire le devis.
+model DemandeDevis {
+  id         String   @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId   String   @default(dbgenerated())
+  texte      String
+  clientId   String?
+  vehiculeId String?
+  userId     String
+  /// Devis fait depuis cette demande : elle quitte alors « À traiter ».
+  devisId    String?  @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  client   Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  vehicule Vehicule? @relation(fields: [vehiculeId], references: [id], onDelete: SetNull)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  devis    Devis?    @relation(fields: [devisId], references: [id], onDelete: SetNull)
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, devisId])
+}
+
+/// Avoir sur une facture émise : lignes et quantités choisies, numérotation à part (AV-ANNEE-NNNN).
+model Avoir {
+  id             String             @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId       String             @default(dbgenerated())
+  numero         String
+  factureId      String
+  clientId       String
+  userId         String?
+  dateEmission   DateTime           @default(now())
+  /// Montants de l'avoir (positifs : somme due au client).
+  totalHT        Decimal            @db.Decimal(10, 2)
+  totalTVA       Decimal            @db.Decimal(10, 2)
+  totalTTC       Decimal            @db.Decimal(10, 2)
+  remboursement  RemboursementAvoir
+  /// Part de l'avoir déjà déduite de factures (paiements « Avoir »).
+  montantUtilise Decimal            @default(0) @db.Decimal(10, 2)
+  /// Coordonnées du client figées à l'émission.
+  clientFige     Json?
+  createdAt      DateTime           @default(now())
+
+  facture   Facture      @relation(fields: [factureId], references: [id], onDelete: Restrict)
+  client    Client       @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  user      User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  lignes    LigneAvoir[]
+  paiements Paiement[]
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, numero])
+  @@index([factureId])
+  @@index([clientId])
+  @@index([tenantId])
+}
+
+model LigneAvoir {
+  id              String   @id @default(cuid())
+  /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
+  tenantId        String   @default(dbgenerated())
+  avoirId         String
+  /// Ligne de la facture reprise (quantité avoirée au plus égale à la quantité facturée).
+  ligneFactureId  String
+  designation     String
+  quantite        Decimal  @db.Decimal(10, 2)
+  prixUnitaireHT  Decimal  @db.Decimal(10, 2)
+  prixUnitaireTTC Decimal? @db.Decimal(10, 2)
+  tvaRate         Decimal  @db.Decimal(5, 2)
+  pieceId         String?
+  /// Pièce remise en stock à l'émission de l'avoir (après confirmation).
+  remiseEnStock   Boolean  @default(false)
+  position        Int      @default(0)
+
+  avoir        Avoir        @relation(fields: [avoirId], references: [id], onDelete: Cascade)
+  ligneFacture LigneFacture @relation(fields: [ligneFactureId], references: [id], onDelete: Restrict)
+
+  garage Garage @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([avoirId])
+  @@index([ligneFactureId])
   @@index([tenantId])
 }

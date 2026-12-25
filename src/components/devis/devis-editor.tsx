@@ -114,6 +114,9 @@ interface PieceHit {
   prixAchatHT?: number;
   /** Référence croisée saisie : la pièce en est l'équivalent (référence principale = `reference`). */
   referenceCroisee?: string | null;
+  /** Pièce consignée : une ligne « Consigne » (montant TTC, TVA 20 %) s'ajoute sous la pièce. */
+  consignee?: boolean;
+  montantConsigneTTC?: number | null;
 }
 
 interface ClientHit {
@@ -159,7 +162,7 @@ function reappliquerRemise(lignes: LigneState[], taux: number): LigneState[] {
 }
 const libelleVehicule = (v: Pick<VehiculeLite, "marque" | "modele" | "immatriculation">) => `${v.marque} ${v.modele} · ${v.immatriculation}`;
 
-export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, statut }: { initial: DevisInitial; tarifs: Tarif[]; voirMarges: boolean; voirAchat?: boolean; statut?: "BROUILLON" | "ENVOYE" | "VALIDE" }) {
+export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, statut, demande }: { initial: DevisInitial; tarifs: Tarif[]; voirMarges: boolean; voirAchat?: boolean; statut?: "BROUILLON" | "ENVOYE" | "VALIDE"; /** Devis fait depuis un devis à traiter : rappel de la demande, qui quitte « À traiter » à l'enregistrement. */ demande?: { id: string; texte: string } }) {
   const router = useRouter();
   const [type, setType] = useState(initial.type);
   const [client, setClient] = useState(initial.client);
@@ -249,15 +252,17 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
   const marge = useMemo(() => {
     if (!voirMarges) return null;
     let m = 0;
-    let ventes = 0;
+    let achats = 0;
     for (const l of lignes) {
       if (l.type === "PIECE" && l.prixAchatHT !== undefined) {
         const ht = montants(l).totalHT;
-        m += ht - l.prixAchatHT * num(l.quantite);
-        ventes += ht;
+        const achat = l.prixAchatHT * num(l.quantite);
+        m += ht - achat;
+        achats += achat;
       }
     }
-    return { montant: round2(m), pct: ventes > 0 ? Math.round((m / ventes) * 1000) / 10 : 0 };
+    // Taux de marge sur le prix d'achat (comme partout ailleurs).
+    return { montant: round2(m), pct: achats > 0 ? Math.round((m / achats) * 1000) / 10 : 0 };
   }, [lignes, voirMarges]);
 
   function maj(key: string, patch: Partial<LigneState>) {
@@ -281,6 +286,10 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
     setLignes((ls) => [
       ...ls,
       { key: nouvelleCle(), type: "PIECE", designation: p.nom, reference: p.reference, quantite: "1", ...prixPiece(p.prixVenteHT, p.prixVenteTTC, remise, TVA), prixCatalogueTTC: p.prixVenteTTC ?? null, tvaRate: String(TVA), pieceId: p.id, stock: p.stock, seuilAlerte: "alerteActive" in p && p.alerteActive === false ? null : (p.seuilAlerte ?? null), prixAchatHT: voirMarges ? p.prixAchatHT : undefined, prixCatalogueHT: p.prixVenteHT, prixManuel: false },
+      // Pièce consignée : la consigne (TTC, TVA 20 %) suit sur la ligne suivante.
+      ...(p.consignee && p.montantConsigneTTC
+        ? [{ key: nouvelleCle(), type: "FRAIS_DIVERS" as const, designation: `Consigne ${p.nom}`, quantite: "1", prixUnitaireHT: String(versHT(p.montantConsigneTTC, 20)), prixTTC: String(p.montantConsigneTTC), tvaRate: "20", pieceId: null, stock: null, prixCatalogueHT: null, prixManuel: true }]
+        : []),
     ]);
   }
 
@@ -357,6 +366,7 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
       priseEnCompteSeuil: seuil,
       remise: remiseDepuisState(remiseGlobale),
       brouillon: mode === "brouillon" ? true : undefined,
+      demandeId: !initial.id && demande ? demande.id : undefined,
       lignes: avecSections.lignes.map((l) => ({
         type: l.type,
         designation: l.designation,
@@ -425,6 +435,11 @@ export function DevisEditor({ initial, tarifs, voirMarges, voirAchat = false, st
 
   return (
     <div className="space-y-4">
+      {demande && !initial.id && (
+        <p role="note" className="rounded-lg bg-warning-bg px-4 py-3 text-sm">
+          <b>Devis à traiter :</b> {demande.texte}
+        </p>
+      )}
       {statut === "VALIDE" && (
         <p role="note" className="rounded-lg bg-info-bg px-4 py-3 text-sm text-info">
           Devis validé : vous pouvez encore modifier ses lignes tant que la facture n&apos;est pas émise. À l&apos;enregistrement, le stock, les Pièces à commander, l&apos;ordre de réparation (l&apos;atelier est prévenu) et la facture brouillon sont mis à jour. Le client, le véhicule et le type de devis ne changent plus.

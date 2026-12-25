@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { couleurCollaborateur } from "@/lib/colors";
-import { round2 } from "@/lib/money";
+import { round2, tauxMarge } from "@/lib/money";
 import { ajouterJoursStr, jourParis, parisVersUtc } from "@/lib/time";
 
 export type Periode = "mois" | "trimestre" | "annee";
@@ -85,7 +85,7 @@ export async function analyser(periode: Periode, now = new Date()) {
     libelle,
     caHT: round2(caHT),
     marge: round2(caHT - cout),
-    margePct: caHT > 0 ? Math.round(((caHT - cout) / caHT) * 100) : 0,
+    margePct: Math.round(tauxMarge(caHT, cout)),
     nbFactures: factures.length,
     panierMoyen: factures.length ? round2(caHT / factures.length) : 0,
     tauxValidation: traites > 0 ? Math.round((nb("VALIDE") / traites) * 100) : 0,

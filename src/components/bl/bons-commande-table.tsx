@@ -2,6 +2,7 @@
 
 import { Trash2 } from "lucide-react";
 import { useMemo } from "react";
+import { CommandeLigne, type LigneCommande } from "@/components/bl/commande-ligne";
 import { BonCommandeForm, ReceptionForm } from "@/components/bl/forms";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DataTable, EnTete } from "@/components/data-table/data-table";
@@ -19,7 +20,7 @@ export interface BcRow {
   /** ISO */
   date: string;
   statut: keyof typeof LABELS.statutBC;
-  lignes: { id: string; pieceId: string; reference: string; nom: string; quantite: number; quantiteRecue: number }[];
+  lignes: (LigneCommande & { pieceId: string })[];
 }
 
 function colonnesBc(edit: boolean): Colonnes<BcRow> {
@@ -44,7 +45,13 @@ function colonnesBc(edit: boolean): Colonnes<BcRow> {
       accessorFn: (b) => b.lignes.map((l) => `${l.reference} × ${l.quantite}`).join(", "),
       enableSorting: false,
       header: "Pièces",
-      cell: ({ getValue }) => <span className="text-sm text-muted-foreground">{getValue<string>()}</span>,
+      cell: ({ row }) => (
+        <div className="divide-y">
+          {row.original.lignes.map((l) => (
+            <CommandeLigne key={l.id} bonCommandeId={row.original.id} ligne={l} edit={edit} />
+          ))}
+        </div>
+      ),
     },
     { accessorKey: "date", header: (ctx) => <EnTete ctx={ctx} titre="Date" />, cell: ({ row }) => dateFR(row.original.date) },
     {

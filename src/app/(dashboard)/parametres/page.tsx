@@ -1,3 +1,4 @@
+import { sansAvoir } from "@/lib/validators/parametres";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CategoriesEditor } from "@/components/parametres/categories-editor";
@@ -56,7 +57,7 @@ export default async function ParametresPage({ searchParams }: { searchParams: P
         <FacturationForm
           annee={anneeParis()}
           initial={{
-            modesPaiement: g?.modesPaiement ?? ["CB", "ESPECES", "CHEQUE", "VIREMENT", "PLUSIEURS_FOIS"],
+            modesPaiement: g ? sansAvoir(g.modesPaiement) : ["CB", "ESPECES", "CHEQUE", "VIREMENT", "PLUSIEURS_FOIS"],
             delaiPaiementDefaut: g?.delaiPaiementDefaut ?? 30,
             prefixDevis: g?.prefixDevis ?? "DEV",
             prefixFacture: g?.prefixFacture ?? "FAC",

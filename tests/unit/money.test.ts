@@ -74,9 +74,11 @@ describe("le TTC saisi fait foi (bug DEV-2026-0006 : 35,00 € affiché 34,99 �
 });
 
 describe("marge", () => {
-  it("en euros et en pourcentage du prix de vente", () => {
-    expect(calculerMarge(49.9, 28.4)).toEqual({ montant: 21.5, pct: 43.1 });
-    expect(calculerMarge(0, 5)).toEqual({ montant: -5, pct: 0 });
+  it("en euros et en pourcentage du prix d'achat", () => {
+    expect(calculerMarge(49.9, 28.4)).toEqual({ montant: 21.5, pct: 75.7 });
+    expect(calculerMarge(12, 10)).toEqual({ montant: 2, pct: 20 }); // achat 10 € + 20 % → 12 € HT
+    expect(calculerMarge(0, 5)).toEqual({ montant: -5, pct: -100 });
+    expect(calculerMarge(20, 0)).toEqual({ montant: 20, pct: 0 }); // sans prix d'achat
     expect(formatMarge({ montant: 21.5, pct: 43.1 }).replace(/\s/g, " ")).toBe("21,50 € HT · 43,1 %");
   });
 });
@@ -93,13 +95,15 @@ describe("prix de vente d'une pièce (TTC qui fait foi, marge modifiable)", () =
       expect(prixHTDepuisTTC(prixTTCDepuisHT(ht, 20), 20)).toBe(ht);
     }
   });
-  it("marge en € ou en % (sur le prix de vente) → prix de vente HT", () => {
+  it("marge en € ou en % (sur le prix d'achat) → prix de vente HT", () => {
     expect(venteHTDepuisMarge(10, 5)).toBe(15);
     expect(venteHTDepuisMarge(0.1, 0.2)).toBe(0.3);
-    expect(venteHTDepuisTauxMarge(10, 50)).toBe(20);
-    expect(venteHTDepuisTauxMarge(10, 33.3)).toBe(14.99);
-    expect(calculerMarge(venteHTDepuisTauxMarge(28.4, 43.1)!, 28.4).pct).toBe(43.1);
-    expect(venteHTDepuisTauxMarge(10, 100)).toBeNull();
+    expect(venteHTDepuisTauxMarge(10, 20)).toBe(12);
+    expect(venteHTDepuisTauxMarge(10, 50)).toBe(15);
+    expect(venteHTDepuisTauxMarge(10, 33.3)).toBe(13.33);
+    expect(calculerMarge(venteHTDepuisTauxMarge(28.4, 75.7)!, 28.4).pct).toBe(75.7);
+    expect(venteHTDepuisTauxMarge(10, 100)).toBe(20);
+    expect(venteHTDepuisTauxMarge(10, -5)).toBeNull();
     expect(venteHTDepuisTauxMarge(0, 30)).toBeNull();
   });
 });

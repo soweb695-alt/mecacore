@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ligneSchema, remiseGlobaleSchema } from "./devis";
+import { ligneFactureSchema, remiseGlobaleSchema } from "./devis";
 import { idStr } from "./common";
 
 export const factureDepuisDevisSchema = z.object({ devisId: idStr });
@@ -41,7 +41,7 @@ export const factureManuelleSchema = z
   .object({
     clientId: idStr,
     dateEcheance: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide").optional(),
-    lignes: z.array(ligneSchema).min(1, "Ajoutez au moins une ligne").max(60),
+    lignes: z.array(ligneFactureSchema).min(1, "Ajoutez au moins une ligne").max(60),
   })
   .extend(optionsFactureSchema.shape);
 
@@ -51,7 +51,7 @@ export const factureModeSchema = z.object({ modePaiement: modePaiementSchema.nul
 export const brouillonSchema = z
   .object({
     dateEcheance: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide").optional(),
-    lignes: z.array(z.intersection(ligneSchema, z.object({ id: idStr.optional() }))).min(1, "Ajoutez au moins une ligne").max(60),
+    lignes: z.array(z.intersection(ligneFactureSchema, z.object({ id: idStr.optional() }))).min(1, "Ajoutez au moins une ligne").max(60),
   })
   .extend(optionsFactureSchema.shape);
 

@@ -66,7 +66,7 @@ test("1. client → véhicule → devis → validation → OR créé et stock d�
 
 test("2. facture depuis le devis → paiement → statut Payée", async ({ page }) => {
   await login(page, E2E.secretariat.email, E2E.secretariat.password);
-  await page.goto("/devis");
+  await page.goto("/devis?onglet=tous");
   await page.getByRole("link", { name: /DEV-\d{4}-0001/ }).click();
   await page.getByRole("button", { name: "Créer la facture" }).click();
   await page.getByRole("button", { name: "Émettre la facture" }).click();
@@ -110,7 +110,8 @@ test("4. le mécanicien n'accède ni aux marges ni aux prix d'achat", async ({ p
   expect(await fond()).toBe("rgb(255, 255, 255)");
   await page.goto("/stock");
   await expect(page.getByRole("columnheader", { name: "Prix achat HT" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Marge" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Marge €" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Marge %" })).toBeVisible();
   await logout(page);
 
   // Le magasin (rôle SECRETARIAT) : prix d'achat visible mais pas la marge.
@@ -394,7 +395,7 @@ test("12. OR : travaux, fiche de contrôle et kilométrage par l'atelier, puis f
   // Le Magasin : alerte, pastille, onglet dédié ; il finalise puis émet la facture préparée.
   await login(page, E2E.secretariat.email, E2E.secretariat.password);
   await expect(page.getByText(`${numeroOr} à traiter par le Magasin`)).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Navigation principale" }).getByLabel("1 à traiter")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Navigation principale" }).getByLabel("1 ordre de réparation à traiter")).toBeVisible();
   await page.goto("/ordres-reparation?vue=magasin");
   await expect(page.getByRole("link", { name: numeroOr })).toBeVisible();
   await expect(page.getByText("84 350 km")).toBeVisible();
@@ -622,15 +623,15 @@ test("19. stock : prix de vente HT, TTC et marge (€ et %) modifiables et synch
   await d.getByLabel("Prix vente TTC (€)").fill("35");
   await expect(d.getByLabel("Prix vente HT (€)")).toHaveValue("29.17");
   await expect(d.getByLabel("Marge HT (€)")).toHaveValue("19,17");
-  // Marge en % (sur le prix de vente) → HT et TTC recalculés.
-  await d.getByLabel("Marge (% du prix de vente)").fill("50");
-  await expect(d.getByLabel("Prix vente HT (€)")).toHaveValue("20");
-  await expect(d.getByLabel("Prix vente TTC (€)")).toHaveValue("24");
+  // Marge en % (sur le prix d'achat) → HT et TTC recalculés : achat 10 € + 20 % = 12 € HT, 14,40 € TTC.
+  await d.getByLabel("Marge (% du prix d'achat)").fill("20");
+  await expect(d.getByLabel("Prix vente HT (€)")).toHaveValue("12");
+  await expect(d.getByLabel("Prix vente TTC (€)")).toHaveValue("14.4");
   // Marge en € → HT et TTC recalculés.
   await d.getByLabel("Marge HT (€)").fill("5");
   await expect(d.getByLabel("Prix vente HT (€)")).toHaveValue("15");
   await expect(d.getByLabel("Prix vente TTC (€)")).toHaveValue("18");
-  await expect(d.getByLabel("Marge (% du prix de vente)")).toHaveValue("33,3");
+  await expect(d.getByLabel("Marge (% du prix d'achat)")).toHaveValue("50");
   // Prix d'achat modifié : la marge suit, le prix de vente ne bouge pas.
   await d.getByLabel("Prix achat HT (€)").fill("12");
   await expect(d.getByLabel("Marge HT (€)")).toHaveValue("3");
@@ -906,4 +907,58 @@ test("26. tableau de bord : chiffres en bandeau, Pièces à commander en premier
   // Création d'un rendez-vous depuis le tableau de bord.
   await page.getByRole("button", { name: "Nouveau RDV" }).click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Nouveau rendez-vous" })).toBeVisible();
+});
+
+test("27. devis à traiter (onglets), pièces à préparer (menu Gestion), commande d'une pièce, avoir", async ({ page }) => {
+  await login(page, E2E.secretariat.email, E2E.secretariat.password);
+
+  // Menu Gestion : pièces à préparer, livraisons et commandes, retours et consignes, stocks, puis le reste.
+  const nav = page.getByRole("navigation", { name: "Navigation principale" });
+  const liens = await nav.getByRole("link").allTextContents();
+  const pos = (t: string) => liens.findIndex((x) => x.includes(t));
+  expect(pos("Pièces à préparer")).toBeLessThan(pos("Livraisons et commandes"));
+  expect(pos("Livraisons et commandes")).toBeLessThan(pos("Retours et consignes"));
+  expect(pos("Retours et consignes")).toBeLessThan(pos("Stocks"));
+  expect(pos("Stocks")).toBeLessThan(pos("Relances"));
+
+  // Devis à traiter : texte libre, puis « Faire le devis » pré-rempli.
+  await page.goto("/devis");
+  await expect(page.getByRole("link", { name: /À traiter/ })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Devis à traiter" }).click();
+  await page.getByLabel("Demande").fill("M. Petit, 4 pneus 205/55 R16");
+  await page.getByRole("dialog").getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("Devis à traiter enregistré")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "M. Petit, 4 pneus 205/55 R16" })).toBeVisible();
+  await page.getByRole("link", { name: "Faire le devis" }).first().click();
+  await expect(page).toHaveURL(/\/devis\/nouveau\?demande=/);
+  await expect(page.getByText(/Devis à traiter : M. Petit/)).toBeVisible();
+  await page.goto("/devis?onglet=brouillons");
+  await expect(page.getByRole("link", { name: /Brouillons/ })).toHaveAttribute("aria-current", "page");
+
+  // Pièces à préparer : deux colonnes, impression de l'OR ou du BL.
+  await nav.getByRole("link", { name: "Pièces à préparer" }).click();
+  await expect(page.getByRole("heading", { name: "Pièces à préparer" })).toBeVisible();
+  await expect(page.getByText("Mécanique (rendez-vous)")).toBeVisible();
+  await expect(page.getByText("Vente de pièces (remise au client)")).toBeVisible();
+
+  // Pièces à commander : « Commander ▾ » → livraison J+1.
+  await nav.getByRole("link", { name: "Livraisons et commandes" }).click();
+  const commander = page.getByRole("button", { name: /^Commander / }).first();
+  if (await commander.isVisible()) {
+    await commander.click();
+    await page.getByRole("menuitem", { name: /livraison J\+1/ }).click();
+    await expect(page.getByText(/commandée · livraison demain/)).toBeVisible();
+  }
+
+  // Avoir sur une facture émise.
+  await page.goto("/factures");
+  await page.getByRole("link", { name: /FAC-\d{4}-0001/ }).click();
+  await page.getByRole("button", { name: "Créer un avoir" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByRole("checkbox").first().check();
+  await d.getByRole("button", { name: "Émettre l'avoir" }).click();
+  const confirmer = d.getByRole("button", { name: /Oui, remettre en stock/ });
+  if (await confirmer.isVisible()) await confirmer.click();
+  await expect(page.getByText(/Avoir AV-\d{4}-0001 émis/)).toBeVisible();
+  await expect(page.getByText(/AV-\d{4}-0001 · −/)).toBeVisible();
 });

@@ -125,6 +125,9 @@ export type ModelesEmailInput = z.infer<typeof modelesEmailSchema>;
 
 export const MODES_PAIEMENT = ["CB", "ESPECES", "CHEQUE", "VIREMENT", "PLUSIEURS_FOIS"] as const;
 export type ModePaiementCle = (typeof MODES_PAIEMENT)[number];
+
+/** Modes de paiement acceptés, sans « Avoir » (paiement par un avoir du client, jamais un mode à choisir). */
+export const sansAvoir = (modes: string[]): ModePaiementCle[] => modes.filter((m): m is ModePaiementCle => (MODES_PAIEMENT as readonly string[]).includes(m));
 export const LIBELLES_MODE: Record<ModePaiementCle, string> = { CB: "Carte bancaire", ESPECES: "Espèces", CHEQUE: "Chèque", VIREMENT: "Virement", PLUSIEURS_FOIS: "Paiement en plusieurs fois" };
 
 /** Délais de paiement proposés (jours) ; 0 = paiement immédiat. */

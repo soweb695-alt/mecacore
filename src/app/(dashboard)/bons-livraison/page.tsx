@@ -75,7 +75,7 @@ export default async function BonsPage() {
                 fournisseur: b.fournisseur,
                 date: b.createdAt.toISOString(),
                 statut: b.statut,
-                lignes: b.lignes.map((l) => ({ id: l.id, pieceId: l.pieceId, reference: l.piece.reference, nom: l.piece.nom, quantite: l.quantite, quantiteRecue: l.quantiteRecue })),
+                lignes: b.lignes.map((l) => ({ id: l.id, pieceId: l.pieceId, reference: l.piece.reference, nom: l.piece.nom, quantite: l.quantite, quantiteRecue: l.quantiteRecue, commandee: !!l.commandeeLe, livraison: l.livraisonPrevue ? l.livraisonPrevue.toISOString().slice(0, 10) : null })),
               }))}
             />
           </CardContent>

@@ -19,6 +19,7 @@ export interface PieceRow {
   prixAchatHT?: number;
   prixVenteHT: number;
   margePct?: number;
+  margeHT?: number;
   stock: number;
   seuilAlerte: number;
   enAlerte: boolean;
@@ -54,7 +55,10 @@ export function colonnesStock({ achat, marges }: { achat: boolean; marges: boole
       : []),
     { accessorKey: "prixVenteHT", header: (ctx) => <EnTete ctx={ctx} titre="Prix vente HT" align="right" />, cell: ({ row }) => <div className="text-right tabular-nums">{eur(row.original.prixVenteHT)}</div> },
     ...(marges
-      ? ([{ accessorKey: "margePct", enableSorting: false, header: () => <span className="block text-right">Marge</span>, cell: ({ row }) => <div className="text-right tabular-nums">{row.original.margePct !== undefined ? `${row.original.margePct} %` : "–"}</div> }] satisfies Colonnes<PieceRow>)
+      ? ([
+          { accessorKey: "margeHT", enableSorting: false, header: () => <span className="block text-right">Marge €</span>, cell: ({ row }) => <div className="text-right tabular-nums">{row.original.margeHT !== undefined ? eur(row.original.margeHT) : "–"}</div> },
+          { accessorKey: "margePct", enableSorting: false, header: () => <span className="block text-right" title="Marge ÷ prix d'achat HT">Marge %</span>, cell: ({ row }) => <div className="text-right tabular-nums">{row.original.margePct !== undefined ? `${row.original.margePct.toLocaleString("fr-FR")} %` : "–"}</div> },
+        ] satisfies Colonnes<PieceRow>)
       : []),
     {
       accessorKey: "stock",

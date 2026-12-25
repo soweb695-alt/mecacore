@@ -136,9 +136,11 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/clients", label: "Clients", icon: "users", group: "Clients", resource: "client" },
   { href: "/vehicules", label: "Véhicules", icon: "car", group: "Clients", resource: "vehicule" },
   { href: "/campagnes", label: "Campagnes", icon: "megaphone", group: "Clients", resource: "campagne" },
-  { href: "/stock", label: "Stocks", icon: "box", group: "Gestion", resource: "piece" },
-  { href: "/retours", label: "Retours et consignes", icon: "rotate-ccw", group: "Gestion", resource: "retour" },
+  // Gestion, dans cet ordre : pièces à préparer, commandes et livraisons, retours et consignes, stocks, puis le reste.
+  { href: "/pieces-a-preparer", label: "Pièces à préparer", icon: "package-check", group: "Gestion", resource: "bonLivraison" },
   { href: "/bons-livraison", label: "Livraisons et commandes", icon: "truck", group: "Gestion", resource: "bonCommande" },
+  { href: "/retours", label: "Retours et consignes", icon: "rotate-ccw", group: "Gestion", resource: "retour" },
+  { href: "/stock", label: "Stocks", icon: "box", group: "Gestion", resource: "piece" },
   { href: "/relances", label: "Relances", icon: "bell-ring", group: "Gestion", resource: "facture" },
   { href: "/tarifs", label: "Tarifs", icon: "tag", group: "Gestion", resource: "tarif" },
   { href: "/analyse", label: "Analyse", icon: "bar-chart-3", group: "Gestion", resource: "analyse" },

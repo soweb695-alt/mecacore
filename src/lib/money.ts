@@ -132,18 +132,21 @@ export function prixVentePiece(p: { prixVenteHT: number; prixVenteTTC?: number }
 export const venteHTDepuisMarge = (achatHT: number, margeHT: number): number => fromCents(toCents(achatHT) + toCents(margeHT));
 
 /**
- * Prix de vente HT (au centime) qui donne le taux de marge voulu, calculé sur le prix de vente (comme `calculerMarge`) :
- * vente = achat ÷ (1 − taux). Null si le taux est impossible (≥ 100 %) ou sans prix d'achat.
+ * Prix de vente HT (au centime) qui donne le taux de marge voulu, calculé sur le prix d'achat (comme `calculerMarge`) :
+ * vente = achat × (1 + taux). Ex. achat 10 € + 20 % → 12 € HT. Null si le taux est négatif ou sans prix d'achat.
  */
 export function venteHTDepuisTauxMarge(achatHT: number, pct: number): number | null {
-  if (!Number.isFinite(pct) || pct >= 100 || !(achatHT > 0)) return null;
-  return fromCents(Math.round(toCents(achatHT) / (1 - pct / 100)));
+  if (!Number.isFinite(pct) || pct < 0 || !(achatHT > 0)) return null;
+  return fromCents(Math.round(toCents(achatHT) * (1 + pct / 100)));
 }
 
-/** Marge sur prix de vente HT : montant (€ HT) et taux sur le prix de vente (%, 1 décimale). */
+/** Taux de marge sur le prix d'achat HT (%, 1 décimale) : (vente − achat) ÷ achat. 0 sans prix d'achat. */
+export const tauxMarge = (venteHT: number, achatHT: number): number => (achatHT > 0 ? Math.round(((venteHT - achatHT) / achatHT) * 1000) / 10 : 0);
+
+/** Marge : montant (€ HT) = vente HT − achat HT, et taux sur le prix d'achat (%, 1 décimale). */
 export function calculerMarge(venteHT: number, achatHT: number): { montant: number; pct: number } {
   const montant = fromCents(toCents(venteHT) - toCents(achatHT));
-  return { montant, pct: venteHT > 0 ? Math.round((montant / venteHT) * 1000) / 10 : 0 };
+  return { montant, pct: tauxMarge(venteHT, achatHT) };
 }
 
 /** « 12,40 € HT · 31 % » */

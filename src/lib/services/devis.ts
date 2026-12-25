@@ -6,6 +6,7 @@ import { lireComposition, type PieceComprise } from "@/lib/composition";
 import { titreSection } from "@/lib/sections";
 import { calculerTotaux, colonnesRemiseGlobale, lireRemiseGlobale, prixLigne, prixUnitaireTTC } from "@/lib/money";
 import { prochainNumero } from "@/lib/numbering";
+import { rattacherDevis } from "@/lib/services/demandes-devis";
 import { verifierReapprovisionnement } from "@/lib/services/reappro";
 import { synchroniserBrouillonDevisTx } from "@/lib/services/factures";
 import { ajouterProprietaireTx, estProprietaire, nbProprietaires } from "@/lib/services/proprietaires";
@@ -201,6 +202,7 @@ export async function creerDevis(userId: string, input: DevisInput) {
         lignes: { create: lignesData(input, compos) },
       },
     });
+    if (input.demandeId) await rattacherDevis(tx, input.demandeId, devis.id);
     return { id: devis.id, numero, statut: devis.statut, penuries };
   });
 }
@@ -277,7 +279,7 @@ async function modifierDevisValideTx(tx: Tx, id: string, input: DevisInput) {
   for (const e of ecarts.filter((x) => x.delta < 0)) {
     const p = await tx.piece.findUniqueOrThrow({ where: { id: e.pieceId }, select: { stock: true, seuilAlerte: true, alerteActive: true } });
     if (p.alerteActive && p.seuilAlerte > 0 && p.stock <= p.seuilAlerte) continue; // toujours à commander
-    const lignes = await tx.ligneBonCommande.findMany({ where: { pieceId: e.pieceId, quantiteRecue: 0, bonCommande: { statut: "EN_ATTENTE", automatique: true } }, select: { id: true, bonCommandeId: true } });
+    const lignes = await tx.ligneBonCommande.findMany({ where: { pieceId: e.pieceId, quantiteRecue: 0, commandeeLe: null, bonCommande: { statut: "EN_ATTENTE", automatique: true } }, select: { id: true, bonCommandeId: true } });
     for (const l of lignes) {
       await tx.ligneBonCommande.delete({ where: { id: l.id } });
       if ((await tx.ligneBonCommande.count({ where: { bonCommandeId: l.bonCommandeId } })) === 0) await tx.bonCommande.delete({ where: { id: l.bonCommandeId } });

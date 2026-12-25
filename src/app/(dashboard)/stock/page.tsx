@@ -144,7 +144,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             fournisseur: p.fournisseur,
             ...(achat && p.prixAchatHT !== undefined ? { prixAchatHT: p.prixAchatHT } : {}),
             prixVenteHT: p.prixVenteHT,
-            ...(marges && p.margePct !== undefined ? { margePct: p.margePct } : {}),
+            ...(marges && p.margePct !== undefined ? { margePct: p.margePct, margeHT: p.margeHT } : {}),
             stock: p.stock,
             seuilAlerte: p.seuilAlerte,
             enAlerte: p.enAlerte,

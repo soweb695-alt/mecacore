@@ -6,6 +6,7 @@ import { Plus, UserPlus } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { OrdresTable } from "@/components/or/columns";
 import { Planning } from "@/components/rdv/planning";
+import { libelleLivraison } from "@/lib/livraison";
 import { COOKIE_VUE_TABLEAU, type VueTableau } from "@/lib/planning-tableau";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +33,13 @@ function quandRdv(debut: Date, aujourdhui: string): { texte: string; ton: string
   if (jour <= ajouterJoursStr(aujourdhui, 1)) return { texte: `${jour === aujourdhui ? "Aujourd'hui" : "Demain"} ${heure}`, ton: "bg-destructive/10 text-destructive" };
   const libelle = `${new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "Europe/Paris" }).format(debut)} ${heure}`;
   return { texte: libelle, ton: jour <= ajouterJoursStr(aujourdhui, 3) ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground" };
+}
+
+/** Colonne « Commande » : commandée avec la livraison prévue, ou encore à commander. */
+function etatCommande(c: { numero: string; commandee: boolean; livraison: string | null } | null, aujourdhui: string) {
+  if (!c) return <span className="text-muted-foreground">Pas encore commandée</span>;
+  if (!c.commandee) return <span className="text-warning">À commander · {c.numero}</span>;
+  return <span className="font-medium text-link">Commandée{c.livraison ? ` · livraison ${libelleLivraison(c.livraison, aujourdhui)}` : ""}</span>;
 }
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -166,7 +174,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                             <td className="py-2 pr-3 whitespace-nowrap">
                               {q ? <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", q.ton)}>{q.texte}</span> : <span className="text-muted-foreground">Pas de rendez-vous</span>}
                             </td>
-                            <td className="py-2 whitespace-nowrap">{p.commande ? `${p.commande.numero} · en attente` : <span className="text-muted-foreground">Pas encore commandée</span>}</td>
+                            <td className="py-2 whitespace-nowrap">{etatCommande(p.commande, aujourdhui)}</td>
                           </tr>
                         );
                       })}
@@ -198,7 +206,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                           </td>
                           <td className="py-2 pr-3 text-right tabular-nums">{p.quantite}</td>
                           <td className="py-2 pr-3">{LIBELLE_ORIGINE[p.origine]}</td>
-                          <td className="py-2 whitespace-nowrap">{p.commande ? `${p.commande.numero} · en attente` : <span className="text-muted-foreground">Pas encore commandée</span>}</td>
+                          <td className="py-2 whitespace-nowrap">{etatCommande(p.commande, aujourdhui)}</td>
                         </tr>
                       ))}
                     </tbody>
