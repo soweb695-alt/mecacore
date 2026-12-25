@@ -395,7 +395,7 @@ test("12. OR : travaux, fiche de contrôle et kilométrage par l'atelier, puis f
   // Le Magasin : alerte, pastille, onglet dédié ; il finalise puis émet la facture préparée.
   await login(page, E2E.secretariat.email, E2E.secretariat.password);
   await expect(page.getByText(`${numeroOr} à traiter par le Magasin`)).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Navigation principale" }).getByLabel("1 à traiter")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Navigation principale" }).getByLabel("1 ordre de réparation à traiter")).toBeVisible();
   await page.goto("/ordres-reparation?vue=magasin");
   await expect(page.getByRole("link", { name: numeroOr })).toBeVisible();
   await expect(page.getByText("84 350 km")).toBeVisible();

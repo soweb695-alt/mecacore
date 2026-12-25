@@ -18,6 +18,7 @@ import { db } from "@/lib/db";
 import { dateFR, heureFR, nomClient } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { listerDemandesATraiter } from "@/lib/services/demandes-devis";
+import { suiviDevis } from "@/lib/services/suivi-devis";
 import { requirePage } from "@/lib/session";
 import { jourParis } from "@/lib/time";
 import { lireTri } from "@/lib/tri";
@@ -131,6 +132,10 @@ export default async function DevisPage({
       db.devis.count({ where: { statut: "ENVOYE" } }),
       db.devis.count({ where: { statut: "VALIDE" } }),
     ]);
+  const suivis =
+    onglet === "a-traiter"
+      ? new Map()
+      : await suiviDevis(items.map((d) => d.id));
   const compteurs: Record<Onglet, number | null> = {
     "a-traiter": demandes.length,
     brouillons: nbBrouillons,
@@ -241,6 +246,7 @@ export default async function DevisPage({
           </form>
           <Card className="p-2">
             <DevisTable
+              suivi
               serveur={{
                 page: query.page,
                 pages: Math.max(1, Math.ceil(total / TAILLE)),
@@ -258,6 +264,7 @@ export default async function DevisPage({
                 date: d.dateCreation.toISOString(),
                 statut: d.statut,
                 totalTTC: Number(d.totalTTC),
+                suivi: suivis.get(d.id) ?? [],
               }))}
             />
           </Card>

@@ -20,9 +20,15 @@ export interface SidebarItem {
   label: string;
   icon: string;
   group?: string;
-  /** Pastille (ex. fiches de contrôle à traiter). */
+  /** Compteur de ce qui attend (ex. devis à traiter, factures impayées). */
   badge?: number;
+  /** Couleur du compteur : rouge (urgent), orange (à faire), bleu (information). */
+  badgeTon?: "danger" | "warn" | "info";
+  /** Libellé lu par les lecteurs d'écran (« 2 factures impayées »). */
+  badgeLibelle?: string;
 }
+
+const TONS_BADGE = { danger: "bg-destructive/10 text-destructive", warn: "bg-warning-bg text-warning", info: "bg-info-bg text-info" } as const;
 
 interface Props {
   items: SidebarItem[];
@@ -74,7 +80,7 @@ export function Sidebar({ items, user, garage, ouvert, onNavigate }: Props) {
                 <Icon className="size-[18px]" aria-hidden />
                 {item.label}
                 {!!item.badge && (
-                  <span className="ml-auto text-xs font-semibold tabular-nums text-sidebar-primary" aria-label={`${item.badge} à traiter`}>
+                  <span className={cn("ml-auto min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold tabular-nums", TONS_BADGE[item.badgeTon ?? "info"])} aria-label={item.badgeLibelle ?? `${item.badge} à traiter`} title={item.badgeLibelle}>
                     {item.badge}
                   </span>
                 )}

@@ -7,6 +7,8 @@ import { commanderLigne, creerBonCommande, modifierBonCommande } from "@/lib/ser
 import { creerDemandeDevis, listerDemandesATraiter, supprimerDemandeDevis } from "@/lib/services/demandes-devis";
 import { creerDevis, validerDevis } from "@/lib/services/devis";
 import { creerFactureManuelle } from "@/lib/services/factures";
+import { compteursMenu } from "@/lib/services/compteurs-menu";
+import { suiviDevis } from "@/lib/services/suivi-devis";
 import { factureManuelleSchema } from "@/lib/validators/facture";
 import { devisSchema } from "@/lib/validators/devis";
 import { creneau, ligne, resetDb, seedBase } from "./helpers";
@@ -132,5 +134,29 @@ describe("pièces à préparer", () => {
     await marquerImprime("OR", or.id);
     expect((await piecesAPreparer()).mecanique[0].imprimeLe).toEqual(expect.any(Date));
     expect((await piecesAPreparer(new Date(Date.now() + 3 * 24 * 3600 * 1000))).mecanique).toEqual([]);
+  });
+});
+
+describe("suivi des devis et compteurs du menu", () => {
+  it("brouillon, envoyé sans réponse (rouge), validé avec RDV (vert) et pièces à commander ; compteurs", async () => {
+    const brouillon = await creerDevis(b.user.id, { type: "MECANIQUE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p2.id, 1)] });
+    const envoye = await creerDevis(b.user.id, { type: "MECANIQUE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p2.id, 1)] });
+    await db.devis.update({ where: { id: envoye.id }, data: { statut: "ENVOYE" } });
+    const valide = await creerDevis(b.user.id, { type: "MECANIQUE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p1.id, 7)] });
+    await validerDevis(valide.id, { mecanicienId: b.meca.id, rdv: { debut: "2027-06-11T10:00", fin: "2027-06-11T11:00" } });
+
+    const plusTard = new Date(Date.now() + 5 * 24 * 3600 * 1000);
+    const s = await suiviDevis([brouillon.id, envoye.id, valide.id], plusTard);
+    expect(s.get(brouillon.id)).toEqual([{ texte: "Pas envoyé depuis 5 j", ton: "warn" }]);
+    expect(s.get(envoye.id)).toEqual([{ texte: "Sans réponse depuis 5 j", ton: "danger" }]);
+    expect(s.get(valide.id)).toEqual([expect.objectContaining({ texte: expect.stringMatching(/^RDV .*10:00$/), ton: "ok" }), { texte: "1 pièce à commander", ton: "warn" }]);
+    expect((await suiviDevis([envoye.id]))?.get(envoye.id)?.[0]).toMatchObject({ texte: expect.stringMatching(/^Envoyé aujourd'hui/), ton: "neutral" });
+
+    await creerDemandeDevis(b.user.id, { texte: "Pneus" });
+    const c = await compteursMenu({ id: b.user.id, role: "SECRETARIAT" });
+    expect(c["/devis"]).toEqual({ n: 1, ton: "warn" });
+    expect(c["/pieces-a-preparer"].n).toBe(1);
+    expect(c["/bons-livraison"].n).toBeGreaterThan(0);
+    expect(await compteursMenu({ id: b.meca.id, role: "MECANICIEN" })).toEqual({});
   });
 });

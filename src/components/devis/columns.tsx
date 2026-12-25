@@ -14,7 +14,27 @@ export interface DevisRow {
   date: string;
   statut: keyof typeof LABELS.statutDevis;
   totalTTC: number;
+  /** Suivi (onglets de la page Devis) : « Sans réponse depuis 5 j », « RDV demain 10:00 »… */
+  suivi?: { texte: string; ton: "danger" | "warn" | "ok" | "info" | "neutral" }[];
 }
+
+const TONS_SUIVI = { danger: "bg-destructive/10 text-destructive", warn: "bg-warning-bg text-warning", ok: "bg-success-bg text-success", info: "bg-info-bg text-info", neutral: "bg-muted text-muted-foreground" } as const;
+
+/** Colonne « Suivi » : pastilles de couleur (rouge urgent, orange bientôt, vert rendez-vous, gris information). */
+export const colonneSuivi: Colonnes<DevisRow>[number] = {
+  id: "suivi",
+  enableSorting: false,
+  header: "Suivi",
+  cell: ({ row }) => (
+    <div className="flex flex-wrap gap-1">
+      {(row.original.suivi ?? []).map((s, i) => (
+        <span key={i} className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TONS_SUIVI[s.ton]}`}>
+          {s.texte}
+        </span>
+      ))}
+    </div>
+  ),
+};
 
 export const colonnesDevis: Colonnes<DevisRow> = [
   {
