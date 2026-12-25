@@ -68,6 +68,8 @@ export default async function FichePiece({ params }: { params: Promise<{ id: str
                     stock: p.stock,
                     seuilAlerte: p.seuilAlerte,
                     alerteActive: p.alerteActive,
+                    consignee: p.consignee,
+                    montantConsigneTTC: p.montantConsigneTTC,
                     taillePneu: p.taillePneu,
                     referencesCroisees: p.referencesCroisees,
                   }}
@@ -116,8 +118,13 @@ export default async function FichePiece({ params }: { params: Promise<{ id: str
           <CardContent className="space-y-1 text-sm">
             <div>Vente HT : <b>{eur(p.prixVenteHT)}</b></div>
             <div>Vente TTC : <b>{eur(p.prixVenteTTC)}</b></div>
+            {p.consignee && <div>Pièce consignée{p.montantConsigneTTC !== null ? <> : <b>{eur(p.montantConsigneTTC)} TTC</b></> : ""}</div>}
             {p.prixAchatHT !== undefined && <div>Achat HT : <b>{eur(p.prixAchatHT)}</b></div>}
-            {p.margePct !== undefined && <div>Marge : <b>{p.margePct} %</b></div>}
+            {p.margePct !== undefined && (
+              <div>
+                Marge : <b>{eur(p.margeHT ?? 0)} HT</b> · <b>{p.margePct.toLocaleString("fr-FR")} %</b> <span className="text-muted-foreground">du prix d&apos;achat</span>
+              </div>
+            )}
           </CardContent>
         </Card>
         <Card>

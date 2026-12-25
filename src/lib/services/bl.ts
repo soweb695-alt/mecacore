@@ -133,13 +133,27 @@ async function bonNonRecu(tx: Tx, id: string) {
 
 export async function modifierBonCommande(id: string, input: { fournisseur: string; lignes: { pieceId: string; quantite: number }[] }) {
   return db.$transaction(async (tx) => {
-    await bonNonRecu(tx, id);
+    const bc = await bonNonRecu(tx, id);
     const ids = [...new Set(input.lignes.map((l) => l.pieceId))];
     if ((await tx.piece.count({ where: { id: { in: ids }, isActive: true } })) !== ids.length) throw new ApiError(400, "Une pièce est introuvable", "PIECE_INTROUVABLE");
+    // Une pièce déjà « Commandée » le reste, avec sa date de livraison.
+    const commandees = new Map(bc.lignes.filter((l) => l.commandeeLe).map((l) => [l.pieceId, { commandeeLe: l.commandeeLe, livraisonPrevue: l.livraisonPrevue }]));
     await tx.ligneBonCommande.deleteMany({ where: { bonCommandeId: id } });
-    await tx.bonCommande.update({ where: { id }, data: { fournisseur: input.fournisseur, lignes: { create: input.lignes } } });
+    await tx.bonCommande.update({ where: { id }, data: { fournisseur: input.fournisseur, lignes: { create: input.lignes.map((l) => ({ ...l, ...commandees.get(l.pieceId) })) } } });
     return { id };
   });
+}
+
+/**
+ * Passe une pièce « Commandée » chez le fournisseur, avec sa livraison prévue (YYYY-MM-DD, heure de Paris).
+ * Une pièce déjà entièrement reçue ne change plus.
+ */
+export async function commanderLigne(bonCommandeId: string, ligneId: string, livraison: string) {
+  const l = await db.ligneBonCommande.findFirst({ where: { id: ligneId, bonCommandeId }, select: { id: true, quantite: true, quantiteRecue: true } });
+  if (!l) throw new ApiError(404, "Pièce introuvable dans cette commande", "INTROUVABLE");
+  if (l.quantiteRecue >= l.quantite) throw new ApiError(409, "Cette pièce est déjà réceptionnée", "STATUT_INVALIDE");
+  await db.ligneBonCommande.update({ where: { id: l.id }, data: { commandeeLe: new Date(), livraisonPrevue: new Date(`${livraison}T00:00:00Z`) } });
+  return { id: l.id, livraison };
 }
 
 export async function supprimerBonCommande(id: string) {

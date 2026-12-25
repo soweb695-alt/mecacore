@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Ban, CreditCard, FileDown, Send } from "lucide-react";
 import { ConfirmButton } from "@/components/confirm-button";
+import { CreerAvoirButton, UtiliserAvoir } from "@/components/factures/avoirs";
 import { FactureForm } from "@/components/factures/facture-form";
 import { ModePaiementSelect } from "@/components/factures/mode-paiement-select";
 import { PaiementForm } from "@/components/factures/paiement-form";
@@ -21,6 +22,7 @@ import { round2 } from "@/lib/money";
 import { groupesSections } from "@/lib/sections";
 import { Fragment } from "react";
 import { can, canSeeMargins } from "@/lib/permissions";
+import { avoirsDisponibles, lignesAvoirables } from "@/lib/services/avoirs";
 import { rafraichirStatuts } from "@/lib/services/factures";
 import { montantRemise, tauxRemiseLigne } from "@/lib/remise";
 import { tarifsActifs } from "@/lib/services/tarifs";
@@ -39,6 +41,8 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
     include: { client: true, lignes: { orderBy: { position: "asc" } }, paiements: { orderBy: { datePaiement: "asc" } }, devis: { select: { id: true, numero: true, ordre: { select: { id: true, numero: true } } } }, bonsLivraison: { select: { id: true, numero: true }, orderBy: { numero: "asc" } } },
   });
   if (!f) notFound();
+  // Mode de règlement prévu (un avoir n'est jamais un mode prévu).
+  const modePrevu = f.modePaiement && f.modePaiement !== "AVOIR" ? f.modePaiement : "";
   // Référence des pièces du stock (colonne « Réf. ») : la ligne de facture garde seulement l'identifiant de la pièce.
   const refsPieces = new Map((await db.piece.findMany({ where: { id: { in: f.lignes.flatMap((l) => (l.pieceId ? [l.pieceId] : [])) } }, select: { id: true, reference: true } })).map((p) => [p.id, p.reference]));
   const refPiece = (l: { pieceId: string | null }) => (l.pieceId ? (refsPieces.get(l.pieceId) ?? null) : null);
@@ -99,7 +103,7 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
                 valeur: Number(f.remiseGlobaleValeur) > 0 ? String(Number(f.remiseGlobaleValeur)) : "",
                 type: f.remiseGlobaleType ?? "POURCENT",
                 base: f.remiseGlobaleBase ?? "HT",
-                mode: f.modePaiement ?? "",
+                mode: modePrevu,
               },
               lignes: f.lignes.map((l) => ({
                 id: l.id,
@@ -138,6 +142,13 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
   const reste = round2(total - paye);
   const pct = total > 0 ? Math.min(100, Math.round((paye / total) * 100)) : 0;
   const peutPayer = can(user, "create", "paiement") && f.statut !== "ANNULEE" && reste > 0;
+  // Avoirs : ceux de cette facture, les lignes encore reprenables, et les avoirs « à déduire » du client.
+  const [avoirs, avoirables, disponibles] = await Promise.all([
+    db.avoir.findMany({ where: { factureId: f.id }, orderBy: { dateEmission: "asc" }, select: { id: true, numero: true, totalTTC: true, remboursement: true, montantUtilise: true, dateEmission: true } }),
+    can(user, "create", "facture") && f.statut !== "ANNULEE" ? lignesAvoirables(f.id) : Promise.resolve([]),
+    peutPayer ? avoirsDisponibles(f.clientId) : Promise.resolve([]),
+  ]);
+  const ratioRemise = f.totalHTAvantRemise !== null && Number(f.totalHTAvantRemise) > 0 ? Number(f.totalHT) / Number(f.totalHTAvantRemise) : 1;
 
   return (
     <>
@@ -177,6 +188,7 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
               <FileDown aria-hidden />
               PDF
             </a>
+            {avoirables.length > 0 && <CreerAvoirButton factureId={f.id} numero={f.numero ?? ""} lignes={avoirables} ratioRemise={ratioRemise} />}
             {can(user, "delete", "facture") && f.statut !== "ANNULEE" && paye === 0 && (
               <ConfirmButton label="Annuler la facture" title="Annuler cette facture ?" description="La facture passera au statut Annulée. Cette action est définitive." url={`/api/factures/${f.id}/annuler`} method="POST" success="Facture annulée" variant="outline" size="default">
                 <Ban aria-hidden />
@@ -284,6 +296,29 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
           </CardContent>
         </Card>
         <div className="space-y-4">
+          {avoirs.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Avoirs</CardTitle>
+              </CardHeader>
+              <CardContent className="divide-y text-sm">
+                {avoirs.map((a) => (
+                  <div key={a.id} className="flex items-center justify-between gap-2 py-2">
+                    <span>
+                      <b>{a.numero}</b> · <b className="tabular-nums">−{eur(a.totalTTC.toString())}</b>
+                      <span className="block text-xs text-muted-foreground">
+                        {dateFR(a.dateEmission)} · {a.remboursement === "REMBOURSE" ? "remboursé au client" : `à déduire (utilisé : ${eur(a.montantUtilise.toString())})`}
+                      </span>
+                    </span>
+                    <a href={`/api/avoirs/${a.id}/pdf`} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+                      <FileDown aria-hidden />
+                      PDF
+                    </a>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Suivi du paiement</CardTitle>
@@ -295,6 +330,7 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
               </div>
               <div className="flex justify-between"><span className="text-muted-foreground">Reste à payer</span><b className={cn("tabular-nums", reste > 0 && f.statut === "IMPAYEE" && "text-destructive")}>{eur(f.statut === "ANNULEE" ? 0 : reste)}</b></div>
               {f.statut === "IMPAYEE" && <p className="text-xs text-destructive">Échéance dépassée depuis le {dateFR(f.dateEcheance)}.</p>}
+              {disponibles.length > 0 && <UtiliserAvoir factureId={f.id} avoirs={disponibles} />}
               {f.paiements.length > 0 && (
                 <ul className="divide-y border-t pt-1">
                   {f.paiements.map((p) => (
@@ -315,7 +351,7 @@ export default async function FactureDetail({ params }: { params: Promise<{ id: 
               <CardTitle>Mode de règlement</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              <ModePaiementSelect factureId={f.id} valeur={f.modePaiement ?? ""} modifiable={can(user, "update", "facture") && f.statut !== "ANNULEE"} />
+              <ModePaiementSelect factureId={f.id} valeur={modePrevu} modifiable={can(user, "update", "facture") && f.statut !== "ANNULEE"} />
               {f.modePaiement === "VIREMENT" &&
                 (iban ? (
                   <p className="text-xs text-muted-foreground">L&apos;IBAN et le BIC du garage figurent sur le PDF.</p>

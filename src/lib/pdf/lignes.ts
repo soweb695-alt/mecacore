@@ -8,7 +8,7 @@ import type { PdfDocData, PdfLigne } from "@/lib/pdf/document";
 import { fromCents, montantsLigne, prixUnitaireTTC, toCents } from "@/lib/money";
 import { tauxRemiseLigne } from "@/lib/remise";
 import { lireLogo } from "@/lib/logo";
-import { LIBELLES_MODE, MENTION_ACCORD_OR_DEFAUT, MENTIONS_FACTURE_DEFAUT } from "@/lib/validators/parametres";
+import { LIBELLES_MODE, sansAvoir, MENTION_ACCORD_OR_DEFAUT, MENTIONS_FACTURE_DEFAUT } from "@/lib/validators/parametres";
 import { garageCourant } from "@/lib/tenant";
 
 const eur = (n: number) => n.toFixed(2).replace(".", ",");
@@ -31,7 +31,7 @@ export async function garagePdf(): Promise<
     affichageRemise: g.affichageRemise,
     mentionsFacture: g.mentionsFacture?.trim() || MENTIONS_FACTURE_DEFAUT,
     mentionAccordOR: g.mentionAccordOR?.trim() || MENTION_ACCORD_OR_DEFAUT,
-    modesPaiement: g.modesPaiement.map((m) => LIBELLES_MODE[m]),
+    modesPaiement: sansAvoir(g.modesPaiement).map((m) => LIBELLES_MODE[m]),
   };
 }
 

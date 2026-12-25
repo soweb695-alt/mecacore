@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/client-api";
+import { cn } from "@/lib/utils";
 import { appliquerRemisePro, calculerTotaux, formatEUR, montantsLigne, prixHTDepuisTTC, prixTTCDepuisHT } from "@/lib/money";
 import { avecTitresSections, estTitreSection, sectionsDesLignes, type TitreSection } from "@/lib/sections";
 
@@ -62,6 +63,9 @@ interface PieceHit {
   nom: string;
   prixVenteHT: number;
   prixVenteTTC?: number;
+  /** Pièce consignée : une ligne « Consigne » (montant TTC, TVA 20 %) s'ajoute sous la pièce. */
+  consignee?: boolean;
+  montantConsigneTTC?: number | null;
   stock: number;
   referenceCroisee?: string | null;
 }
@@ -144,6 +148,16 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
     setLignes((ls) => [
       ...ls,
       { key: cle(), type: "PIECE", designation: p.nom, reference: p.reference, quantite: "1", ...(!client?.remisePct && p.prixVenteTTC ? { prixUnitaireHT: String(prixHTDepuisTTC(p.prixVenteTTC, 20)), prixTTC: String(p.prixVenteTTC) } : avecHT(appliquerRemisePro(p.prixVenteHT, client?.remisePct ?? 0))), tvaRate: "20", pieceId: p.id, stock: p.stock, prixCatalogueHT: p.prixVenteHT },
+      ...(p.consignee && p.montantConsigneTTC
+        ? [{ key: cle(), type: "FRAIS_DIVERS" as const, designation: `Consigne ${p.nom}`, quantite: "1", prixUnitaireHT: String(prixHTDepuisTTC(p.montantConsigneTTC, 20)), prixTTC: String(p.montantConsigneTTC), tvaRate: "20", pieceId: null, stock: null, prixCatalogueHT: null }]
+        : []),
+    ]);
+
+  // Pièce rapportée par le client : ligne en négatif au prix de vente, qui se déduit du total et revient au stock à l'émission.
+  const ajouterRapportee = (p: PieceHit) =>
+    setLignes((ls) => [
+      ...ls,
+      { key: cle(), type: "PIECE", designation: `Pièce rapportée : ${p.nom}`, reference: p.reference, quantite: "-1", ...(p.prixVenteTTC ? { prixUnitaireHT: String(prixHTDepuisTTC(p.prixVenteTTC, 20)), prixTTC: String(p.prixVenteTTC) } : avecHT(p.prixVenteHT)), tvaRate: "20", pieceId: p.id, stock: p.stock, prixCatalogueHT: null },
     ]);
 
   // La remise professionnelle suit le client : les pièces du stock sont recalculées depuis leur prix catalogue.
@@ -161,7 +175,7 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
     setErreur(null);
     if (!client) return setErreur("Choisissez le client.");
     if (lignes.length === 0) return setErreur("Ajoutez au moins une ligne.");
-    if (lignes.some((l) => !l.designation.trim() || num(l.quantite) <= 0)) return setErreur("Chaque ligne doit avoir une désignation et une quantité positive.");
+    if (lignes.some((l) => !l.designation.trim() || num(l.quantite) === 0 || (num(l.quantite) < 0 && !l.pieceId))) return setErreur("Chaque ligne doit avoir une désignation et une quantité (en négatif seulement pour une pièce du stock rapportée par le client).");
     if (a.erreur) return setErreur(a.erreur);
     const avecSections = sectionsDesLignes(rangs);
     if (avecSections.erreur) return setErreur(avecSections.erreur);
@@ -273,7 +287,8 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
           <CardTitle>Lignes</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="max-w-md">
+          <div className="grid max-w-4xl gap-3 md:grid-cols-2">
+          <div>
             <SearchPicker<PieceHit>
               label="Ajouter une pièce du stock"
               placeholder="Ajouter une pièce du stock (référence, nom, référence croisée…)"
@@ -293,6 +308,24 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
               onPick={ajouterPiece}
             />
           </div>
+          <div>
+            <SearchPicker<PieceHit>
+              label="Pièce rapportée par le client"
+              placeholder="Pièce rapportée par le client (déduite, remise en stock)…"
+              fetcher={fetchPieces}
+              getKey={(p) => p.id}
+              renderItem={(p) => (
+                <span className="flex justify-between gap-3">
+                  <span>
+                    <b>{p.reference}</b> · {p.nom}
+                  </span>
+                  <span className="text-muted-foreground">{formatEUR(p.prixVenteTTC ?? p.prixVenteHT)}</span>
+                </span>
+              )}
+              onPick={ajouterRapportee}
+            />
+          </div>
+          </div>
           {rangs.length === 0 && <p className="text-sm text-muted-foreground">Aucune ligne. Ajoutez une pièce du stock ou une ligne libre.</p>}
           {rangs.map((r) => {
             if (estTitreSection(r)) {
@@ -310,7 +343,7 @@ export function FactureForm({ echeanceParDefaut, brouillon, tarifs = [] }: { ech
             const totalSection = finSection ? sections.totaux.get(finSection) : undefined;
             return (
             <Fragment key={l.key}>
-            <div {...propsRang(l.key)} className="flex gap-1 rounded-lg border p-3 data-[survol]:ring-2 data-[survol]:ring-primary">
+            <div {...propsRang(l.key)} className={cn("flex gap-1 rounded-lg border p-3 data-[survol]:ring-2 data-[survol]:ring-primary", num(l.quantite) < 0 && "border-destructive/40 bg-danger-bg/50")}>
             <div className="pt-6">{poignee(l.key, l.designation || "la ligne")}</div>
             <div className="grid min-w-0 flex-1 grid-cols-2 items-end gap-2 md:grid-cols-[9rem_1fr_9rem_6rem_7rem_7rem_6rem_auto]">
               <Field label="Type" htmlFor={`type-${l.key}`}>

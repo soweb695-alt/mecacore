@@ -12,10 +12,13 @@ export const metadata: Metadata = { title: "Nouveau devis" };
 export default async function NouveauDevis({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requirePage("create", "devis");
   const sp = await searchParams;
-  const vehicule = sp.vehiculeId ? await db.vehicule.findUnique({ where: { id: sp.vehiculeId } }) : null;
+  // « Faire le devis » depuis un devis à traiter : client, véhicule et demande repris.
+  const demande = sp.demande ? await db.demandeDevis.findFirst({ where: { id: sp.demande, devisId: null }, select: { id: true, texte: true, clientId: true, vehiculeId: true } }) : null;
+  const vehiculeId = sp.vehiculeId ?? demande?.vehiculeId ?? undefined;
+  const vehicule = vehiculeId ? await db.vehicule.findUnique({ where: { id: vehiculeId } }) : null;
   const [tarifs, client] = await Promise.all([
     tarifsActifs(),
-    (sp.clientId ?? vehicule?.clientId) ? db.client.findFirst({ where: { id: (sp.clientId ?? vehicule?.clientId)!, isActive: true, anonymiseLe: null } }) : null,
+    (sp.clientId ?? demande?.clientId ?? vehicule?.clientId) ? db.client.findFirst({ where: { id: (sp.clientId ?? demande?.clientId ?? vehicule?.clientId)!, isActive: true, anonymiseLe: null } }) : null,
   ]);
   const valid = dansJours(30).toISOString().slice(0, 10);
   return (
@@ -25,6 +28,7 @@ export default async function NouveauDevis({ searchParams }: { searchParams: Pro
         voirMarges={canSeeMargins(user)}
         voirAchat={canSeePurchasePrice(user)}
         tarifs={tarifs}
+        demande={demande ? { id: demande.id, texte: demande.texte } : undefined}
         initial={{
           type: "MECANIQUE",
           client: client ? { id: client.id, type: client.type, nom: nomClient(client), discountRate: Number(client.discountRate) } : null,

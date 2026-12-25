@@ -29,7 +29,7 @@ export const LABELS = {
   statutRdv: { PLANIFIE: "Planifié", CONFIRME: "Confirmé", HONORE: "Honoré", ANNULE: "Annulé", NO_SHOW: "Absent" },
   typeClient: { PARTICULIER: "Particulier", PRO: "Pro" },
   typeLigne: { MAIN_OEUVRE: "Main d'œuvre", FORFAIT: "Forfait", PIECE: "Pièce", FRAIS_DIVERS: "Frais divers" },
-  mode: { CB: "Carte bancaire", ESPECES: "Espèces", CHEQUE: "Chèque", VIREMENT: "Virement", PLUSIEURS_FOIS: "Paiement en plusieurs fois" },
+  mode: { CB: "Carte bancaire", ESPECES: "Espèces", CHEQUE: "Chèque", VIREMENT: "Virement", PLUSIEURS_FOIS: "Paiement en plusieurs fois", AVOIR: "Avoir" },
   typeTarif: { MO1: "Main d'œuvre 1", MO2: "Main d'œuvre 2", MO3: "Main d'œuvre 3", FORFAIT: "Forfait", FRAIS_DIVERS: "Frais divers" },
   statutBL: { EN_ATTENTE: "En attente", PRETE: "Prêt à être retiré", LIVREE: "Livré" },
   statutBC: { EN_ATTENTE: "En attente", RECEPTIONNEE_PARTIELLE: "Réception partielle", RECEPTIONNEE: "Réceptionnée" },

@@ -2,7 +2,8 @@ import "server-only";
 import { db } from "@/lib/db";
 import { nomClient } from "@/lib/format";
 
-type Commande = { id: string; numero: string } | null;
+/** Commande en cours de la pièce : « Commandée » (avec livraison prévue, YYYY-MM-DD) ou encore à commander. */
+type Commande = { id: string; numero: string; commandee: boolean; livraison: string | null } | null;
 type Rdv = { debut: Date } | null;
 
 /** Pièce manquante pour un devis validé (stock négatif). */
@@ -54,6 +55,8 @@ export async function piecesACommander(limite = 8, now = new Date()): Promise<{ 
         pieceId: true,
         quantite: true,
         quantiteRecue: true,
+        commandeeLe: true,
+        livraisonPrevue: true,
         piece: { select: { reference: true, nom: true } },
         bonCommande: { select: { id: true, numero: true, automatique: true, createdAt: true } },
       },
@@ -61,17 +64,17 @@ export async function piecesACommander(limite = 8, now = new Date()): Promise<{ 
   ]);
 
   // Commande en cours par pièce (la plus ancienne) et quantité restant à recevoir.
-  const commandes = new Map<string, { reference: string; nom: string; reste: number; bc: { id: string; numero: string; automatique: boolean; createdAt: Date } }>();
+  const commandes = new Map<string, { reference: string; nom: string; reste: number; commandee: boolean; livraison: string | null; bc: { id: string; numero: string; automatique: boolean; createdAt: Date } }>();
   for (const l of lignesBc) {
     const reste = l.quantite - l.quantiteRecue;
     if (reste <= 0) continue;
     const c = commandes.get(l.pieceId);
     if (c) c.reste += reste;
-    else commandes.set(l.pieceId, { reference: l.piece.reference, nom: l.piece.nom, reste, bc: l.bonCommande });
+    else commandes.set(l.pieceId, { reference: l.piece.reference, nom: l.piece.nom, reste, commandee: !!l.commandeeLe, livraison: l.livraisonPrevue ? l.livraisonPrevue.toISOString().slice(0, 10) : null, bc: l.bonCommande });
   }
   const commandeDe = (id: string): Commande => {
     const c = commandes.get(id);
-    return c ? { id: c.bc.id, numero: c.bc.numero } : null;
+    return c ? { id: c.bc.id, numero: c.bc.numero, commandee: c.commandee, livraison: c.livraison } : null;
   };
 
   const besoins = await devisValidesEnCours(negatives.map((p) => p.id), now);
@@ -94,7 +97,7 @@ export async function piecesACommander(limite = 8, now = new Date()): Promise<{ 
   const autres: PieceAutre[] = [];
   for (const [pieceId, c] of commandes) {
     if (dansDevis.has(pieceId)) continue;
-    autres.push({ pieceId, reference: c.reference, nom: c.nom, quantite: c.reste, origine: !c.bc.automatique ? "MANUELLE" : sortiesGarage.has(pieceId) ? "SORTIE_GARAGE" : "SEUIL", commande: { id: c.bc.id, numero: c.bc.numero } });
+    autres.push({ pieceId, reference: c.reference, nom: c.nom, quantite: c.reste, origine: !c.bc.automatique ? "MANUELLE" : sortiesGarage.has(pieceId) ? "SORTIE_GARAGE" : "SEUIL", commande: commandeDe(pieceId) });
   }
   // Stock négatif sans devis validé en cours ni commande (facture manuelle, sortie sans seuil d'alerte…).
   for (const p of sansDevis) if (!commandes.has(p.id)) autres.push({ pieceId: p.id, reference: p.reference, nom: p.nom, quantite: -p.stock, origine: "STOCK_NEGATIF", commande: null });

@@ -32,6 +32,8 @@ export interface PieceFormPiece {
   stock: number;
   seuilAlerte: number;
   alerteActive?: boolean;
+  consignee?: boolean;
+  montantConsigneTTC?: number | null;
   taillePneu: string | null;
   referencesCroisees: string[];
 }
@@ -47,6 +49,8 @@ export interface PieceEnregistree {
   stock: number;
   seuilAlerte: number;
   alerteActive: boolean;
+  consignee?: boolean;
+  montantConsigneTTC?: number | null;
 }
 
 type ChampMarge = "margeEur" | "margePct";
@@ -100,6 +104,8 @@ export function PieceForm({
       stock: piece?.stock ?? 0,
       seuilAlerte: piece?.seuilAlerte ?? seuilAlerteDefaut,
       alerteActive: piece?.alerteActive ?? true,
+      consignee: piece?.consignee ?? false,
+      montantConsigneTTC: piece?.montantConsigneTTC ?? null,
       taillePneu: piece?.taillePneu ?? "",
       refs: piece?.referencesCroisees.join(", ") ?? "",
     },
@@ -121,7 +127,7 @@ export function PieceForm({
   }
 
   // Prix synchronisés (TVA 20 %) : le champ saisi est la source, les autres sont recalculés au centime.
-  const [venteSaisie, achatSaisie] = useWatch({ control, name: ["prixVenteHT", "prixAchatHT"] });
+  const [venteSaisie, achatSaisie, consignee] = useWatch({ control, name: ["prixVenteHT", "prixAchatHT", "consignee"] });
   const avecMarge = voirMarge && voirAchat;
   const vente = lire(venteSaisie);
   const achat = lire(achatSaisie) || 0;
@@ -153,7 +159,7 @@ export function PieceForm({
       return venteDepuis(Math.max(0, venteHTDepuisMarge(a, n)));
     }
     const ht = venteHTDepuisTauxMarge(a, n);
-    if (ht === null) return setErreurMarge(a > 0 ? "Le taux doit être inférieur à 100 %." : "Saisissez d'abord le prix d'achat.");
+    if (ht === null) return setErreurMarge(a > 0 ? "Le taux de marge ne peut pas être négatif." : "Saisissez d'abord le prix d'achat.");
     setErreurMarge(null);
     venteDepuis(ht);
   }
@@ -209,7 +215,7 @@ export function PieceForm({
             <Field label="Marge HT (€)" htmlFor="margeEur">
               <Input id="margeEur" inputMode="decimal" className={marge && marge.montant < 0 ? "text-destructive" : undefined} value={valeurMarge("margeEur")} onChange={(e) => surMarge("margeEur", e.target.value)} onBlur={quitterMarge} />
             </Field>
-            <Field label="Marge (% du prix de vente)" htmlFor="margePct" error={erreurMarge ?? undefined}>
+            <Field label="Marge (% du prix d'achat)" htmlFor="margePct" error={erreurMarge ?? undefined}>
               <Input id="margePct" inputMode="decimal" aria-invalid={!!erreurMarge} value={valeurMarge("margePct")} onChange={(e) => surMarge("margePct", e.target.value)} onBlur={() => { quitterMarge(); setErreurMarge(null); }} />
             </Field>
           </>
@@ -229,6 +235,20 @@ export function PieceForm({
             <span className="block text-xs text-muted-foreground">Décoché : aucune alerte (liste, tableau de bord, devis) ni ajout automatique aux Pièces à commander pour cette pièce.</span>
           </span>
         </label>
+      </div>
+      <div className="space-y-2 rounded-lg border p-3">
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 accent-primary" {...register("consignee")} />
+          <span>
+            <b className="font-medium">Pièce consignée</b>
+            <span className="block text-xs text-muted-foreground">Une ligne « Consigne » s&apos;ajoute sous la pièce sur le devis et la facture ; à l&apos;émission de la facture, un retour « à récupérer » est créé dans Retours et consignes.</span>
+          </span>
+        </label>
+        {consignee && (
+          <Field label="Montant de la consigne TTC (facultatif)" htmlFor="montantConsigneTTC" error={errors.montantConsigneTTC?.message} hint="TVA 20 %" className="max-w-xs">
+            <Input id="montantConsigneTTC" inputMode="decimal" placeholder="ex. 24,00" aria-invalid={!!errors.montantConsigneTTC} {...register("montantConsigneTTC", { setValueAs: (v) => (v === "" || v === null || v === undefined ? null : typeof v === "number" ? v : Number(String(v).replace(",", "."))) })} />
+          </Field>
+        )}
       </div>
       <Field label="Taille de pneu (optionnel)" htmlFor="taillePneu" error={errors.taillePneu?.message}>
         <Input id="taillePneu" placeholder="205/55 R16" aria-invalid={!!errors.taillePneu} {...register("taillePneu")} />

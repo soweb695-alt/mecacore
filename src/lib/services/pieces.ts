@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { canSeeMargins, canSeePurchasePrice, type PermissionUser } from "@/lib/permissions";
-import { prixVentePiece } from "@/lib/money";
+import { prixVentePiece, tauxMarge } from "@/lib/money";
 import { nn } from "@/lib/validators/common";
 import type { PieceInput } from "@/lib/validators/piece";
 
@@ -29,8 +29,9 @@ export function pieceVue(p: PieceRow, user: PermissionUser) {
     // TTC absent (pièce créée hors application, ex. jeu de démonstration) : calculé depuis le HT.
     prixVenteTTC: Number(p.prixVenteTTC) > 0 || vente === 0 ? Number(p.prixVenteTTC) : prixVentePiece({ prixVenteHT: vente }).prixVenteTTC,
     ...(achatVisible ? { prixAchatHT: achat } : {}),
-    ...(marges ? { margePct: vente > 0 ? Math.round(((vente - achat) / vente) * 100) : 0 } : {}),
+    ...(marges ? { margePct: tauxMarge(vente, achat), margeHT: Math.round((vente - achat) * 100) / 100 } : {}),
     enAlerte: p.alerteActive && p.stock <= p.seuilAlerte,
+    montantConsigneTTC: p.montantConsigneTTC === null || p.montantConsigneTTC === undefined ? null : Number(p.montantConsigneTTC),
   };
 }
 
@@ -47,6 +48,7 @@ export function pieceData(b: PieceInput, user: PermissionUser, creation: boolean
     stock: b.stock,
     seuilAlerte: b.seuilAlerte,
     ...(b.alerteActive !== undefined ? { alerteActive: b.alerteActive } : {}),
+    ...(b.consignee !== undefined ? { consignee: b.consignee, montantConsigneTTC: b.consignee ? (b.montantConsigneTTC ?? null) : null } : {}),
     taillePneu: nn(b.taillePneu),
     referencesCroisees: Array.from(new Set(b.referencesCroisees.map((r) => r.toUpperCase()))),
   };

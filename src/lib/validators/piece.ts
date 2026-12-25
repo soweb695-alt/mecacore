@@ -16,6 +16,10 @@ export const pieceSchema = z.object({
   seuilAlerte: z.number().int("Nombre entier requis").min(0).max(100000),
   /** Alerte de seuil activée pour cette pièce (par défaut : oui). */
   alerteActive: z.boolean().optional(),
+  /** Pièce consignée : une ligne « Consigne » s'ajoute sous la pièce (devis, facture) ; retour à récupérer à l'émission. */
+  consignee: z.boolean().optional(),
+  /** Montant de la consigne TTC (TVA 20 %), facultatif. */
+  montantConsigneTTC: z.number().min(0, "Montant invalide").max(10000).nullable().optional(),
   taillePneu: z
     .union([z.literal(""), z.string().trim().toUpperCase().regex(/^\d{3}\/\d{2} ?Z?R ?\d{2}$/, "Format attendu : 205/55 R16")])
     .optional(),

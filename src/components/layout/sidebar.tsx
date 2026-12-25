@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3, BellRing, Box, Calendar, Car, FileText, LayoutDashboard, Megaphone, Receipt, Settings, Tag, Truck, UserCog, Users, Wrench, LogOut, Store, RotateCcw,
-  PackageMinus, type LucideIcon,
+  PackageCheck, PackageMinus, type LucideIcon,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { APP_NAME } from "@/lib/app";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 const ICONS: Record<string, LucideIcon> = {
   "layout-dashboard": LayoutDashboard, users: Users, car: Car, "file-text": FileText, wrench: Wrench,
-  calendar: Calendar, box: Box, truck: Truck, receipt: Receipt, tag: Tag, "bar-chart-3": BarChart3, "user-cog": UserCog, megaphone: Megaphone, settings: Settings, "bell-ring": BellRing, store: Store, "rotate-ccw": RotateCcw, "package-minus": PackageMinus,
+  calendar: Calendar, box: Box, truck: Truck, receipt: Receipt, tag: Tag, "bar-chart-3": BarChart3, "user-cog": UserCog, megaphone: Megaphone, settings: Settings, "bell-ring": BellRing, store: Store, "rotate-ccw": RotateCcw, "package-minus": PackageMinus, "package-check": PackageCheck,
 };
 
 export interface SidebarItem {

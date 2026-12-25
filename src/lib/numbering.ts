@@ -2,7 +2,10 @@ import "server-only";
 import type { Tx } from "@/lib/db";
 import { garageCourant } from "@/lib/tenant";
 
-export type TypeCompteur = "DEVIS" | "FACTURE" | "ORDRE" | "BC" | "BL" | "RET";
+export type TypeCompteur = "DEVIS" | "FACTURE" | "ORDRE" | "BC" | "BL" | "RET" | "AVOIR";
+
+/** Préfixes fixes : avoirs « AV » (suite à part des factures). */
+const PREFIXES_FIXES: Partial<Record<TypeCompteur, string>> = { AVOIR: "AV" };
 
 /** Préfixes paramétrables (onglet Paramètres). Les retours & consignées utilisent le préfixe fixe « RET ». */
 const PREFIXES: Partial<Record<TypeCompteur, "prefixDevis" | "prefixFacture" | "prefixOrdre" | "prefixBonCommande" | "prefixBonLivraison">> = {
@@ -25,7 +28,7 @@ export async function prochainNumero(tx: Tx, type: TypeCompteur, date = new Date
   const champ = PREFIXES[type];
   const tenantId = await garageCourant();
   const params = champ ? await tx.parametreGarage.findUnique({ where: { tenantId } }) : null;
-  const prefixe = (champ && params?.[champ]) || type;
+  const prefixe = (champ && params?.[champ]) || PREFIXES_FIXES[type] || type;
   // Upsert + increment : verrouillage de ligne géré par PostgreSQL.
   const compteur = await tx.compteur.upsert({
     where: { tenantId_type_annee: { tenantId, type, annee } },

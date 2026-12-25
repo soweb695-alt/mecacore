@@ -9,7 +9,7 @@ import { nomClient } from "@/lib/format";
 import { envoyerEmail } from "@/lib/services/messages";
 import { emailRecapImpayes } from "@/lib/messages/templates";
 import { prochainNumero } from "@/lib/numbering";
-import { appliquerRemiseGlobale, appliquerRemisePro, calculerTotaux, lireRemiseGlobale, prixLigne, round2, type RemiseGlobale, type Totaux } from "@/lib/money";
+import { appliquerRemiseGlobale, appliquerRemisePro, calculerTotaux, lireRemiseGlobale, prixHTDepuisTTC, prixLigne, round2, type RemiseGlobale, type Totaux } from "@/lib/money";
 import { fusionnerCompositions, piecesDuDescriptif, quantitesParPiece } from "@/lib/services/devis";
 import { lireComposition, type PieceComprise } from "@/lib/composition";
 import { titreSection } from "@/lib/sections";
@@ -27,6 +27,8 @@ export interface OptionsFacture {
 
 /** Totaux après remise globale + colonnes à enregistrer (la remise est tracée sur la facture et son PDF). */
 function totauxEtRemise(totaux: Totaux, opts?: OptionsFacture) {
+  // Pièces rapportées (lignes en négatif) : elles se déduisent, mais une facture n'est jamais négative (faire un avoir).
+  if (totaux.totalTTC < 0) throw new ApiError(400, "Le total de la facture ne peut pas être négatif : faites plutôt un avoir", "TOTAL_NEGATIF");
   let t;
   try {
     t = appliquerRemiseGlobale(totaux, opts?.remise);
@@ -47,10 +49,52 @@ function totauxEtRemise(totaux: Totaux, opts?: OptionsFacture) {
   };
 }
 
-/** Fige les coordonnées du client sur la facture à son émission (elle ne change plus ensuite). */
+/**
+ * À l'émission d'une facture : ses coordonnées client sont figées (elles ne changent plus ensuite), et chaque pièce
+ * consignée vendue crée un retour « Consigne · à récupérer » dans Retours et consignes.
+ */
 async function figerClient(tx: Tx, factureId: string) {
-  const f = await tx.facture.findUnique({ where: { id: factureId }, select: { client: true } });
-  if (f) await tx.facture.update({ where: { id: factureId }, data: { clientFige: coordonneesClient(f.client) as unknown as Prisma.InputJsonValue } });
+  const f = await tx.facture.findUnique({
+    where: { id: factureId },
+    select: {
+      numero: true,
+      userId: true,
+      clientId: true,
+      client: true,
+      devis: { select: { userId: true, ordre: { select: { id: true } } } },
+      lignes: { where: { type: "PIECE", quantite: { gt: 0 }, pieceId: { not: null } }, select: { quantite: true, pieceId: true } },
+    },
+  });
+  if (!f) return;
+  await tx.facture.update({ where: { id: factureId }, data: { clientFige: coordonneesClient(f.client) as unknown as Prisma.InputJsonValue } });
+  const userId = f.userId ?? f.devis?.userId;
+  if (!userId || f.lignes.length === 0) return;
+  const consignees = new Map(
+    (await tx.piece.findMany({ where: { id: { in: f.lignes.map((l) => l.pieceId!) }, consignee: true }, select: { id: true, nom: true, reference: true, fournisseur: true, montantConsigneTTC: true } })).map((p) => [p.id, p]),
+  );
+  for (const l of f.lignes) {
+    const piece = consignees.get(l.pieceId!);
+    if (!piece) continue;
+    const quantite = Math.round(Number(l.quantite));
+    const ttc = piece.montantConsigneTTC === null ? null : Number(piece.montantConsigneTTC);
+    await tx.retourPiece.create({
+      data: {
+        numero: await prochainNumero(tx, "RET"),
+        type: "CONSIGNE",
+        statut: "EN_ATTENTE",
+        designation: `Consigne ${piece.nom}`,
+        reference: piece.reference,
+        quantite,
+        montantConsigneHT: ttc === null ? null : prixHTDepuisTTC(ttc * quantite, 20),
+        fournisseur: piece.fournisseur,
+        notes: `À récupérer · facture ${f.numero ?? ""}`.trim(),
+        pieceId: piece.id,
+        clientId: f.clientId,
+        ordreId: f.devis?.ordre?.id ?? null,
+        userId,
+      },
+    });
+  }
 }
 
 type LigneDevisCopiee = Prisma.LigneDevisGetPayload<{ include: { piece: { select: { prixAchatHT: true } } } }>;

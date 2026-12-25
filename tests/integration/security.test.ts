@@ -67,7 +67,8 @@ describe("confidentialité des prix d'achat et des marges", () => {
     const piece = await db.piece.findUniqueOrThrow({ where: { id: b.p1.id } });
     const admin = pieceVue(piece, { id: "a", role: "ADMIN" });
     expect(admin.prixAchatHT).toBe(30);
-    expect(admin.margePct).toBe(40);
+    expect(admin.margePct).toBe(66.7); // (50 − 30) ÷ 30
+    expect(admin.margeHT).toBe(20);
 
     const magasin = pieceVue(piece, { id: "s", role: "SECRETARIAT" });
     expect(magasin.prixAchatHT).toBe(30);

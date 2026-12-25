@@ -51,7 +51,7 @@ export default async function AnalysePage({ searchParams }: { searchParams: Prom
       <dl className="mb-6 flex flex-wrap gap-x-10 gap-y-3 border-b pb-4 text-sm">
         {[
           { l: "CA HT", v: eur(a.caHT), s: `${a.nbFactures} facture${a.nbFactures > 1 ? "s" : ""}` },
-          { l: "Marge brute", v: eur(a.marge), s: `${a.margePct} % du CA` },
+          { l: "Marge brute", v: eur(a.marge), s: `${a.margePct} % du coût d'achat` },
           { l: "Devis validés", v: `${a.tauxValidation} %`, s: `${a.devisValides} sur ${a.devisTotal}` },
           { l: "Panier moyen", v: eur(a.panierMoyen), s: "par facture" },
         ].map((k) => (
