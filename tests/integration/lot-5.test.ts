@@ -154,7 +154,7 @@ describe("suivi des devis et compteurs du menu", () => {
 
     await creerDemandeDevis(b.user.id, { texte: "Pneus" });
     const c = await compteursMenu({ id: b.user.id, role: "SECRETARIAT" });
-    expect(c["/devis"]).toEqual({ n: 1, ton: "warn" });
+    expect(c["/devis"]).toEqual({ n: 1, ton: "warn", libelle: "1 devis à traiter" });
     expect(c["/pieces-a-preparer"].n).toBe(1);
     expect(c["/bons-livraison"].n).toBeGreaterThan(0);
     expect(await compteursMenu({ id: b.meca.id, role: "MECANICIEN" })).toEqual({});
