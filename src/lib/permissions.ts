@@ -137,7 +137,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/vehicules", label: "Véhicules", icon: "car", group: "Clients", resource: "vehicule" },
   { href: "/campagnes", label: "Campagnes", icon: "megaphone", group: "Clients", resource: "campagne" },
   // Gestion, dans cet ordre : pièces à préparer, commandes et livraisons, retours et consignes, stocks, puis le reste.
-  { href: "/pieces-a-preparer", label: "Pièces à préparer", icon: "package-check", group: "Gestion", resource: "bonLivraison" },
+  { href: "/pieces-a-preparer", label: "Pièces à préparer", icon: "clipboard-check", group: "Gestion", resource: "bonLivraison" },
   { href: "/bons-livraison", label: "Livraisons et commandes", icon: "truck", group: "Gestion", resource: "bonCommande" },
   { href: "/retours", label: "Retours et consignes", icon: "rotate-ccw", group: "Gestion", resource: "retour" },
   { href: "/stock", label: "Stocks", icon: "box", group: "Gestion", resource: "piece" },
