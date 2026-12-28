@@ -98,7 +98,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                 </FormDialog>
               )}
               {retours !== null && retours > 0 && (
-                <Link href={`/retours?clientId=${client.id}`} className={cn(buttonVariants({ variant: "outline" }))}>
+                <Link href={`/pieces-livraisons?onglet=retours&clientId=${client.id}`} className={cn(buttonVariants({ variant: "outline" }))}>
                   Retours & consignées ({retours})
                 </Link>
               )}

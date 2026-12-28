@@ -32,7 +32,7 @@ export async function receptionnerBonCommande(id: string, lignes: { ligneId: str
       const l = bc.lignes.find((x) => x.id === r.ligneId);
       if (!l) throw new ApiError(400, "Ligne inconnue", "LIGNE_INVALIDE");
       if (l.quantiteRecue + r.quantite > l.quantite) throw new ApiError(400, "Quantité reçue supérieure à la quantité commandée", "QUANTITE_INVALIDE");
-      await tx.ligneBonCommande.update({ where: { id: l.id }, data: { quantiteRecue: { increment: r.quantite } } });
+      await tx.ligneBonCommande.update({ where: { id: l.id }, data: { quantiteRecue: { increment: r.quantite }, ...(l.quantiteRecue + r.quantite >= l.quantite ? { recueLe: new Date() } : {}) } });
       await tx.$executeRaw`UPDATE "Piece" SET stock = stock + ${r.quantite}, "updatedAt" = NOW() WHERE id = ${l.pieceId}`;
       l.quantiteRecue += r.quantite;
     }
@@ -162,4 +162,46 @@ export async function supprimerBonCommande(id: string) {
     await tx.bonCommande.delete({ where: { id } });
     return { id };
   });
+}
+
+/** « Pièce reçue » : tout le reste de la pièce entre en stock, elle quitte « Pièces à commander ». */
+export async function recevoirLigne(bonCommandeId: string, ligneId: string) {
+  const l = await db.ligneBonCommande.findFirst({ where: { id: ligneId, bonCommandeId }, select: { quantite: true, quantiteRecue: true } });
+  if (!l) throw new ApiError(404, "Pièce introuvable dans cette commande", "INTROUVABLE");
+  const reste = l.quantite - l.quantiteRecue;
+  if (reste <= 0) throw new ApiError(409, "Cette pièce est déjà réceptionnée", "STATUT_INVALIDE");
+  await receptionnerBonCommande(bonCommandeId, [{ ligneId, quantite: reste }]);
+  return { id: ligneId, quantite: reste };
+}
+
+/** Retirer une pièce pas encore commandée ni reçue ; la commande disparaît si elle est vide. */
+export async function supprimerLigneCommande(bonCommandeId: string, ligneId: string) {
+  return db.$transaction(async (tx) => {
+    const l = await tx.ligneBonCommande.findFirst({ where: { id: ligneId, bonCommandeId }, select: { quantiteRecue: true, commandeeLe: true } });
+    if (!l) throw new ApiError(404, "Pièce introuvable dans cette commande", "INTROUVABLE");
+    if (l.quantiteRecue > 0 || l.commandeeLe) throw new ApiError(409, "Cette pièce est déjà commandée ou reçue", "STATUT_INVALIDE");
+    await tx.ligneBonCommande.delete({ where: { id: ligneId } });
+    if ((await tx.ligneBonCommande.count({ where: { bonCommandeId } })) === 0) await tx.bonCommande.delete({ where: { id: bonCommandeId } });
+    return { id: ligneId };
+  });
+}
+
+/** Pièces à commander, une ligne par pièce (pas encore entièrement reçue) ; ou l'historique des pièces reçues. */
+export async function listerPiecesACommander({ recues = false } = {}) {
+  const lignes = await db.ligneBonCommande.findMany({
+    where: recues ? { recueLe: { not: null } } : { recueLe: null, bonCommande: { statut: { in: ["EN_ATTENTE", "RECEPTIONNEE_PARTIELLE"] } } },
+    orderBy: recues ? { recueLe: "desc" } : [{ commandeeLe: { sort: "asc", nulls: "first" } }, { bonCommande: { createdAt: "asc" } }],
+    take: recues ? 100 : 500,
+    select: {
+      id: true,
+      quantite: true,
+      quantiteRecue: true,
+      commandeeLe: true,
+      livraisonPrevue: true,
+      recueLe: true,
+      piece: { select: { id: true, reference: true, nom: true } },
+      bonCommande: { select: { id: true, numero: true, fournisseur: true, automatique: true } },
+    },
+  });
+  return lignes.filter((l) => recues || l.quantiteRecue < l.quantite);
 }

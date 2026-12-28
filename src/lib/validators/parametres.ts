@@ -204,3 +204,9 @@ export const gmailSchema = z.object({
     .transform((v) => v.replace(/\s+/g, ""))
     .refine((v) => /^[a-zA-Z]{16}$/.test(v), "Le mot de passe d'application Google fait 16 lettres"),
 });
+
+/** Paramètres › Objectifs : chiffre d'affaires HT visé par semaine et par mois (null = pas d'objectif). */
+export const objectifsSchema = z.object({
+  objectifSemaineHT: z.number().min(0, "Montant invalide").max(10_000_000).nullable(),
+  objectifMoisHT: z.number().min(0, "Montant invalide").max(10_000_000).nullable(),
+});

@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { piecesACommander } from "@/lib/services/a-commander";
-import { marquerImprime, piecesAPreparer } from "@/lib/services/a-preparer";
+import { marquerPreparation, piecesAPreparer } from "@/lib/services/a-preparer";
 import { avoirsDisponibles, creerAvoir, lignesAvoirables, utiliserAvoir } from "@/lib/services/avoirs";
-import { commanderLigne, creerBonCommande, modifierBonCommande } from "@/lib/services/bl";
+import { commanderLigne, creerBonCommande, listerPiecesACommander, modifierBonCommande, recevoirLigne, supprimerLigneCommande } from "@/lib/services/bl";
 import { creerDemandeDevis, listerDemandesATraiter, supprimerDemandeDevis } from "@/lib/services/demandes-devis";
-import { creerDevis, validerDevis } from "@/lib/services/devis";
+import { creerDevis, supprimerDevisBrouillon, validerDevis } from "@/lib/services/devis";
+import { tableauObjectifs, tonObjectif } from "@/lib/services/objectifs";
 import { creerFactureManuelle } from "@/lib/services/factures";
 import { compteursMenu } from "@/lib/services/compteurs-menu";
 import { suiviDevis } from "@/lib/services/suivi-devis";
@@ -119,21 +120,25 @@ describe("avoirs", () => {
 });
 
 describe("pièces à préparer", () => {
-  it("OR d'un devis mécanique validé et BL en attente ; une ligne imprimée disparaît 2 jours après", async () => {
+  it("OR d'un devis mécanique validé et BL en attente ; imprimer et « en cours » gardent la ligne, « Préparé » la retire", async () => {
     const d = await creerDevis(b.user.id, { type: "MECANIQUE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p1.id, 7)] });
     await validerDevis(d.id, creneau(b.meca.id));
     const p = await creerDevis(b.user.id, { type: "PIECE", clientId: b.client.id, lignes: [ligne(b.p2.id, 2)] });
     await validerDevis(p.id, {});
     const liste = await piecesAPreparer();
     expect(liste.mecanique).toHaveLength(1);
-    expect(liste.mecanique[0]).toMatchObject({ client: "Jean Durand", pour: expect.any(Date), pieces: [{ reference: "P1", quantite: 7, manque: 2 }] });
+    expect(liste.mecanique[0]).toMatchObject({ client: "Jean Durand", pour: expect.any(Date), statut: null, pieces: [{ reference: "P1", quantite: 7, manque: 2 }] });
     expect(liste.vente).toHaveLength(1);
     expect(liste.vente[0].pieces).toMatchObject([{ reference: "P2", quantite: 2, manque: 0 }]);
 
     const or = liste.mecanique[0];
-    await marquerImprime("OR", or.id);
-    expect((await piecesAPreparer()).mecanique[0].imprimeLe).toEqual(expect.any(Date));
-    expect((await piecesAPreparer(new Date(Date.now() + 3 * 24 * 3600 * 1000))).mecanique).toEqual([]);
+    await marquerPreparation("OR", or.id, "imprime");
+    await marquerPreparation("OR", or.id, "en-cours");
+    expect((await piecesAPreparer()).mecanique[0]).toMatchObject({ imprimeLe: expect.any(Date), statut: "EN_COURS" });
+    await marquerPreparation("OR", or.id, "prepare");
+    expect((await piecesAPreparer()).mecanique).toEqual([]);
+    await marquerPreparation("BL", liste.vente[0].id, "prepare");
+    expect((await piecesAPreparer()).vente).toEqual([]);
   });
 });
 
@@ -158,5 +163,56 @@ describe("suivi des devis et compteurs du menu", () => {
     expect(c["/pieces-a-preparer"].n).toBe(1);
     expect(c["/bons-livraison"].n).toBeGreaterThan(0);
     expect(await compteursMenu({ id: b.meca.id, role: "MECANICIEN" })).toEqual({});
+  });
+});
+
+describe("lot 7 : pièces à commander, brouillons, objectifs", () => {
+  it("une ligne par pièce ; « Pièce reçue » : stock +, la pièce quitte la liste (historique) ; retirer une pièce non commandée", async () => {
+    const bc = await creerBonCommande({ fournisseur: "Oscaro", lignes: [{ pieceId: b.p1.id, quantite: 3 }, { pieceId: b.p2.id, quantite: 1 }] });
+    const lignes = await listerPiecesACommander();
+    expect(lignes.map((l) => l.piece.reference).sort()).toEqual(["P1", "P2"]);
+    const l1 = lignes.find((l) => l.piece.id === b.p1.id)!;
+    await recevoirLigne(bc.id, l1.id);
+    expect(await stockDe(b.p1.id)).toBe(8);
+    expect((await listerPiecesACommander()).map((l) => l.piece.reference)).toEqual(["P2"]);
+    expect((await listerPiecesACommander({ recues: true }))[0]).toMatchObject({ id: l1.id, recueLe: expect.any(Date) });
+    await expect(recevoirLigne(bc.id, l1.id)).rejects.toMatchObject({ code: "STATUT_INVALIDE" });
+
+    const l2 = (await listerPiecesACommander())[0];
+    await commanderLigne(bc.id, l2.id, "2027-01-05");
+    await expect(supprimerLigneCommande(bc.id, l2.id)).rejects.toMatchObject({ code: "STATUT_INVALIDE" });
+    const bc2 = await creerBonCommande({ fournisseur: "X", lignes: [{ pieceId: b.p2.id, quantite: 2 }] });
+    const l3 = await db.ligneBonCommande.findFirstOrThrow({ where: { bonCommandeId: bc2.id } });
+    await supprimerLigneCommande(bc2.id, l3.id);
+    expect(await db.bonCommande.count({ where: { id: bc2.id } })).toBe(0);
+  });
+
+  it("supprimer un brouillon (pas un devis envoyé) ; la demande d'origine revient dans « À traiter »", async () => {
+    const dem = await creerDemandeDevis(b.user.id, { texte: "Freins" });
+    const d = await creerDevis(b.user.id, { type: "MECANIQUE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p1.id, 1)], demandeId: dem.id });
+    expect(await listerDemandesATraiter()).toEqual([]);
+    await supprimerDevisBrouillon(d.id);
+    expect(await db.devis.count({ where: { id: d.id } })).toBe(0);
+    expect((await listerDemandesATraiter()).map((x) => x.id)).toEqual([dem.id]);
+    const envoye = await creerDevis(b.user.id, { type: "MECANIQUE", clientId: b.client.id, vehiculeId: b.vehicule.id, lignes: [ligne(b.p1.id, 1)] });
+    await db.devis.update({ where: { id: envoye.id }, data: { statut: "ENVOYE" } });
+    await expect(supprimerDevisBrouillon(envoye.id)).rejects.toMatchObject({ code: "STATUT_INVALIDE" });
+  });
+
+  it("objectifs : semaine et mois (HT, TTC, %), répartition par type, semaines du mois ; couleurs 40 / 70 %", async () => {
+    expect([tonObjectif(39), tonObjectif(40), tonObjectif(69), tonObjectif(70), tonObjectif(130)]).toEqual(["danger", "warn", "warn", "ok", "ok"]);
+    await db.parametreGarage.updateMany({ data: { objectifSemaineHT: 1000, objectifMoisHT: 4000 } });
+    await creerFactureManuelle(b.user.id, { clientId: b.client.id, lignes: [ligne(b.p1.id, 2, 50), { type: "MAIN_OEUVRE", designation: "MO", quantite: 1, prixUnitaireHT: 100, tvaRate: 20 }] });
+    const t = await tableauObjectifs();
+    expect(t.semaine).toMatchObject({ realiseHT: 200, realiseTTC: 240, objectifHT: 1000, pct: 20 });
+    expect(t.mois).toMatchObject({ realiseHT: 200, objectifHT: 4000, pct: 5 });
+    expect(t.repartition).toEqual([
+      { type: "PIECE", ht: 100 },
+      { type: "MAIN_OEUVRE", ht: 100 },
+      { type: "FORFAIT", ht: 0 },
+      { type: "FRAIS_DIVERS", ht: 0 },
+    ]);
+    expect(t.semaines.reduce((s, x) => s + x.ht, 0)).toBe(200);
+    expect(t.semaines.filter((x) => x.enCours)).toHaveLength(1);
   });
 });

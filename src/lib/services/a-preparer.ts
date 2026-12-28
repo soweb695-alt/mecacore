@@ -4,8 +4,6 @@ import { db } from "@/lib/db";
 import { ApiError } from "@/lib/errors";
 import { nomClient } from "@/lib/format";
 
-/** Une ligne disparaît de « Pièces à préparer » 2 jours après l'impression de son OR ou de son BL. */
-export const DELAI_PREPARATION_MS = 2 * 24 * 3600 * 1000;
 
 export interface PieceAPreparer {
   reference: string;
@@ -24,23 +22,27 @@ export interface APreparer {
   vehicule: string | null;
   pieces: PieceAPreparer[];
   imprimeLe: Date | null;
+  /** Null : à préparer. */
+  statut: "EN_COURS" | null;
 }
 
-const filtreImpression = (now: Date) => ({ OR: [{ preparationImprimeeLe: null }, { preparationImprimeeLe: { gt: new Date(now.getTime() - DELAI_PREPARATION_MS) } }] });
+/** Une ligne reste tant qu'elle n'est pas « Préparé ». */
+const pasPrepare = { OR: [{ preparationStatut: null }, { preparationStatut: "EN_COURS" as const }] };
 
 /**
  * Pièces à préparer : à gauche les OR des devis mécaniques validés (avant la fin des travaux), à droite les bons de
- * livraison en attente (vente de pièces). Le plus urgent en haut ; un document imprimé reste affiché 2 jours.
+ * livraison en attente (vente de pièces). Le plus urgent en haut ; une ligne « Préparé » quitte la liste.
  */
-export async function piecesAPreparer(now = new Date()): Promise<{ mecanique: APreparer[]; vente: APreparer[] }> {
+export async function piecesAPreparer(): Promise<{ mecanique: APreparer[]; vente: APreparer[] }> {
   const [ordres, bons] = await Promise.all([
     db.ordreReparation.findMany({
-      where: { statut: { in: ["EN_ATTENTE_SIGNATURE", "SIGNE", "EN_COURS"] }, ...filtreImpression(now) },
+      where: { statut: { in: ["EN_ATTENTE_SIGNATURE", "SIGNE", "EN_COURS"] }, ...pasPrepare },
       take: 200,
       select: {
         id: true,
         numero: true,
         preparationImprimeeLe: true,
+        preparationStatut: true,
         devis: {
           select: {
             client: { select: { type: true, firstName: true, lastName: true, companyName: true } },
@@ -52,13 +54,14 @@ export async function piecesAPreparer(now = new Date()): Promise<{ mecanique: AP
       },
     }),
     db.bonLivraison.findMany({
-      where: { statut: "EN_ATTENTE", ...filtreImpression(now) },
+      where: { statut: "EN_ATTENTE", ...pasPrepare },
       take: 200,
       select: {
         id: true,
         numero: true,
         dateLivraison: true,
         preparationImprimeeLe: true,
+        preparationStatut: true,
         client: { select: { type: true, firstName: true, lastName: true, companyName: true } },
         lignes: { select: { pieceId: true, designation: true, quantite: true } },
       },
@@ -98,6 +101,7 @@ export async function piecesAPreparer(now = new Date()): Promise<{ mecanique: AP
       client: nomClient(o.devis.client),
       vehicule: o.devis.vehicule ? `${o.devis.vehicule.marque} ${o.devis.vehicule.modele} · ${o.devis.vehicule.immatriculation}` : null,
       imprimeLe: o.preparationImprimeeLe,
+      statut: o.preparationStatut === "EN_COURS" ? "EN_COURS" : null,
       pieces: regrouper(
         o.devis.lignes.flatMap((l) => [
           ...(l.type === "PIECE" && l.pieceId ? [{ pieceId: l.pieceId, designation: l.designation, quantite: Number(l.quantite) }] : []),
@@ -114,6 +118,7 @@ export async function piecesAPreparer(now = new Date()): Promise<{ mecanique: AP
       client: b.client ? nomClient(b.client) : "Client",
       vehicule: null,
       imprimeLe: b.preparationImprimeeLe,
+      statut: b.preparationStatut === "EN_COURS" ? "EN_COURS" : null,
       pieces: regrouper(b.lignes.map((l) => ({ pieceId: l.pieceId, designation: l.designation || "Pièce", quantite: l.quantite }))),
     }))
     .filter((b) => b.pieces.length > 0);
@@ -122,12 +127,17 @@ export async function piecesAPreparer(now = new Date()): Promise<{ mecanique: AP
   return { mecanique: mecanique.sort(parDate), vente: vente.sort(parDate) };
 }
 
-/** Impression de l'OR ou du BL depuis « Pièces à préparer » : la date de la première impression est retenue. */
-export async function marquerImprime(type: "OR" | "BL", id: string) {
-  const r =
-    type === "OR"
-      ? await db.ordreReparation.updateMany({ where: { id, preparationImprimeeLe: null }, data: { preparationImprimeeLe: new Date() } })
-      : await db.bonLivraison.updateMany({ where: { id, preparationImprimeeLe: null }, data: { preparationImprimeeLe: new Date() } });
+/**
+ * Menu « Action » de Pièces à préparer : impression (date retenue, la ligne reste), « En cours de préparation », ou
+ * « Préparé » (après confirmation) : la ligne quitte la liste.
+ */
+export async function marquerPreparation(type: "OR" | "BL", id: string, action: "imprime" | "en-cours" | "prepare") {
+  const now = new Date();
+  const data =
+    action === "imprime" ? { preparationImprimeeLe: now } : action === "en-cours" ? { preparationStatut: "EN_COURS" as const, preparationLe: now } : { preparationStatut: "PREPARE" as const, preparationLe: now };
+  // L'impression garde sa première date.
+  const where = action === "imprime" ? { id, preparationImprimeeLe: null } : { id };
+  const r = type === "OR" ? await db.ordreReparation.updateMany({ where, data }) : await db.bonLivraison.updateMany({ where, data });
   if (r.count === 0) {
     const existe = type === "OR" ? await db.ordreReparation.count({ where: { id } }) : await db.bonLivraison.count({ where: { id } });
     if (!existe) throw new ApiError(404, "Document introuvable", "INTROUVABLE");

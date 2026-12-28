@@ -4,6 +4,7 @@ import Link from "next/link";
 import { EnTete } from "@/components/data-table/data-table";
 import type { Colonnes } from "@/components/data-table/data-table-features";
 import { LABELS, StatusBadge, TONE_DEVIS } from "@/components/status-badge";
+import { DevisLigneActions } from "@/components/devis/devis-ligne-actions";
 import { dateFR, eur } from "@/lib/format";
 
 export interface DevisRow {
@@ -16,9 +17,24 @@ export interface DevisRow {
   totalTTC: number;
   /** Suivi (onglets de la page Devis) : « Sans réponse depuis 5 j », « RDV demain 10:00 »… */
   suivi?: { texte: string; ton: "danger" | "warn" | "ok" | "info" | "neutral" }[];
+  /** Brouillon supprimable par l'utilisateur (menu ⋯). */
+  supprimable?: boolean;
 }
 
 const TONS_SUIVI = { danger: "bg-destructive/10 text-destructive", warn: "bg-warning-bg text-warning", ok: "bg-success-bg text-success", info: "bg-info-bg text-info", neutral: "bg-muted text-muted-foreground" } as const;
+
+/** Menu ⋯ (page Devis) : Ouvrir ; Supprimer pour un brouillon. */
+export const colonneActions: Colonnes<DevisRow>[number] = {
+  id: "actions",
+  enableSorting: false,
+  enableGlobalFilter: false,
+  header: () => <span className="sr-only">Actions</span>,
+  cell: ({ row }) => (
+    <div className="flex justify-end">
+      <DevisLigneActions id={row.original.id} numero={row.original.numero} brouillon={row.original.statut === "BROUILLON" && !!row.original.supprimable} />
+    </div>
+  ),
+};
 
 /** Colonne « Suivi » : pastilles de couleur (rouge urgent, orange bientôt, vert rendez-vous, gris information). */
 export const colonneSuivi: Colonnes<DevisRow>[number] = {

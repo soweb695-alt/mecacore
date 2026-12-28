@@ -176,10 +176,12 @@ test("5. devis de pièces → bon de livraison en attente ; seuil d'alerte → b
   await page.getByRole("button", { name: "Confirmer la validation" }).click();
   await expect(page.getByText(/BL-\d{4}-0001 en attente de livraison/)).toBeVisible();
 
-  await page.goto("/bons-livraison");
+  // Pièces & Livraisons : la pièce passée sous le seuil est à commander (une ligne par pièce, « Automatique »).
+  await page.goto("/pieces-livraisons?onglet=commander");
+  await expect(page.getByText("Automatique").first()).toBeVisible();
+  await page.goto("/pieces-livraisons?onglet=livraisons");
   await expect(page.getByRole("cell", { name: /^BL-\d{4}-0001/ })).toBeVisible();
   await expect(page.getByText("En attente", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Automatique").first()).toBeVisible();
   // Liste compacte sur ordinateur : les actions d'un bon sont dans son menu « ⋯ ».
   await page.getByRole("button", { name: /^Actions BL-\d{4}-0001/ }).click();
   await page.getByRole("menuitem", { name: "Prêt à être retiré" }).click();
@@ -210,7 +212,7 @@ test("6. la fiche d'un véhicule liste ses devis et factures", async ({ page }) 
 
 test("7. facturation groupée : bons livrés cochés → une seule facture", async ({ page }) => {
   await login(page, E2E.secretariat.email, E2E.secretariat.password);
-  await page.goto("/bons-livraison");
+  await page.goto("/pieces-livraisons?onglet=livraisons");
   const ligne = page.getByRole("row", { name: /BL-\d{4}-0001/ });
   await expect(ligne.getByText("Livré", { exact: true })).toBeVisible();
   await page.getByLabel(/Sélectionner BL-\d{4}-0001/).check();
@@ -537,7 +539,8 @@ test("15. devis : nouvelle pièce créée à la volée, prix TTC, brouillon ; pu
   await expect(page.getByText("Brouillon", { exact: true }).first()).toBeVisible();
 
   // Retour consigné rattaché au client.
-  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Retours et consignes" }).click();
+  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Pièces & Livraisons" }).click();
+  await page.getByRole("navigation", { name: "Pièces et livraisons" }).getByRole("link", { name: /Retours et consignes/ }).click();
   await page.getByRole("button", { name: "Nouveau retour" }).click();
   const r = page.getByRole("dialog");
   await r.getByLabel("Type").selectOption("CONSIGNE");
@@ -685,12 +688,11 @@ test("20. Paramètres : facturation, modèle d'e-mail avec variable, catégories
   await expect(d.getByLabel("Seuil d'alerte")).toHaveValue("5");
   await page.keyboard.press("Escape");
 
-  // Livraisons et commandes : les bons de livraison avant les Pièces à commander.
-  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Livraisons et commandes" }).click();
-  await expect(page.getByRole("heading", { name: "Livraisons et commandes" })).toBeVisible();
-  await expect(page.getByText("Pièces à commander", { exact: true })).toBeVisible();
-  const titres = await page.locator("[data-slot=card-title]").allTextContents();
-  expect(titres.findIndex((t) => t.startsWith("Bons de livraison"))).toBeLessThan(titres.findIndex((t) => t.startsWith("Pièces à commander")));
+  // Pièces & Livraisons : onglets dans l'ordre pièces à commander, à préparer, bons de livraison, retours et consignes.
+  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Pièces & Livraisons" }).click();
+  await expect(page.getByRole("heading", { name: "Pièces & Livraisons" })).toBeVisible();
+  const onglets = await page.getByRole("navigation", { name: "Pièces et livraisons" }).getByRole("link").allTextContents();
+  expect(onglets.map((t) => t.replace(/\d+$/, ""))).toEqual(["Pièces à commander", "Pièces à préparer", "Bons de livraison", "Retours et consignes"]);
 });
 
 test("21. devis : descriptif d'une ligne de tarif, modifiable et conservé", async ({ page }) => {
@@ -916,9 +918,8 @@ test("27. devis à traiter (onglets), pièces à préparer (menu Gestion), comma
   const nav = page.getByRole("navigation", { name: "Navigation principale" });
   const liens = await nav.getByRole("link").allTextContents();
   const pos = (t: string) => liens.findIndex((x) => x.includes(t));
-  expect(pos("Pièces à préparer")).toBeLessThan(pos("Livraisons et commandes"));
-  expect(pos("Livraisons et commandes")).toBeLessThan(pos("Retours et consignes"));
-  expect(pos("Retours et consignes")).toBeLessThan(pos("Stocks"));
+  expect(pos("Pièces & Livraisons")).toBeGreaterThan(-1);
+  expect(pos("Pièces & Livraisons")).toBeLessThan(pos("Stocks"));
   expect(pos("Stocks")).toBeLessThan(pos("Relances"));
 
   // Devis à traiter : texte libre, puis « Faire le devis » pré-rempli.
@@ -936,14 +937,13 @@ test("27. devis à traiter (onglets), pièces à préparer (menu Gestion), comma
   await expect(page.getByRole("link", { name: /Brouillons/ })).toHaveAttribute("aria-current", "page");
 
   // Pièces à préparer : deux colonnes, impression de l'OR ou du BL.
-  await nav.getByRole("link", { name: "Pièces à préparer" }).click();
-  await expect(page.getByRole("heading", { name: "Pièces à préparer" })).toBeVisible();
+  await page.goto("/pieces-livraisons?onglet=preparer");
   await expect(page.getByText("Mécanique (rendez-vous)")).toBeVisible();
   await expect(page.getByText("Vente de pièces (remise au client)")).toBeVisible();
 
-  // Pièces à commander : « Commander ▾ » → livraison J+1.
-  await nav.getByRole("link", { name: "Livraisons et commandes" }).click();
-  const commander = page.getByRole("button", { name: /^Commander / }).first();
+  // Pièces à commander : « Statut ▾ » → commandée, livraison J+1.
+  await page.goto("/pieces-livraisons?onglet=commander");
+  const commander = page.getByRole("button", { name: /^Statut / }).first();
   if (await commander.isVisible()) {
     await commander.click();
     await page.getByRole("menuitem", { name: /livraison J\+1/ }).click();
@@ -961,4 +961,46 @@ test("27. devis à traiter (onglets), pièces à préparer (menu Gestion), comma
   if (await confirmer.isVisible()) await confirmer.click();
   await expect(page.getByText(/Avoir AV-\d{4}-0001 émis/)).toBeVisible();
   await expect(page.getByText(/AV-\d{4}-0001 · −/)).toBeVisible();
+});
+
+test("28. objectifs et graphiques du tableau de bord, « Préparé » avec confirmation, suppression d'un brouillon", async ({ page }) => {
+  await login(page, E2E.admin.email, E2E.admin.password);
+  // Objectifs : le TTC se calcule depuis le HT.
+  await page.goto("/parametres?onglet=objectifs");
+  await page.getByLabel("Objectif par semaine HT").fill("1000");
+  await expect(page.getByLabel("Objectif par semaine TTC")).toHaveValue("1200");
+  await page.getByLabel("Objectif par mois HT").fill("4000");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("Objectifs enregistrés")).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(page.getByRole("progressbar", { name: "Objectif cette semaine" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Objectif ce mois-ci" })).toBeVisible();
+  await expect(page.getByText(/Répartition du chiffre d'affaires/)).toBeVisible();
+  await expect(page.getByText(/Chiffre d'affaires par semaine/)).toBeVisible();
+
+  // Pièces à préparer : « Préparé » demande confirmation, puis la ligne quitte la liste.
+  await page.goto("/pieces-livraisons?onglet=preparer");
+  const actions = page.getByRole("button", { name: /^Action / });
+  const avant = await actions.count();
+  if (avant > 0) {
+    await actions.first().click();
+    await page.getByRole("menuitem", { name: "En cours de préparation" }).click();
+    await expect(page.getByText("En cours de préparation", { exact: true }).first()).toBeVisible();
+    await actions.first().click();
+    await page.getByRole("menuitem", { name: "Préparé" }).click();
+    await page.getByRole("button", { name: "Oui, c'est préparé" }).click();
+    await expect(page.getByText("Préparation terminée")).toBeVisible();
+    await expect(actions).toHaveCount(avant - 1);
+  }
+
+  // Devis : supprimer un brouillon depuis l'onglet « Brouillons ».
+  await page.goto("/devis?onglet=brouillons");
+  const menus = page.getByRole("button", { name: /^Actions DEV-/ });
+  const nb = await menus.count();
+  expect(nb).toBeGreaterThan(0);
+  await menus.first().click();
+  await page.getByRole("menuitem", { name: "Supprimer le brouillon" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Supprimer" }).click();
+  await expect(page.getByText("Brouillon supprimé")).toBeVisible();
+  await expect(menus).toHaveCount(nb - 1);
 });

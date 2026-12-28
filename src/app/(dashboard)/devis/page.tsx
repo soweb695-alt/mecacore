@@ -265,6 +265,7 @@ export default async function DevisPage({
                 statut: d.statut,
                 totalTTC: Number(d.totalTTC),
                 suivi: suivis.get(d.id) ?? [],
+              supprimable: can(user, "update", "devis"),
               }))}
             />
           </Card>

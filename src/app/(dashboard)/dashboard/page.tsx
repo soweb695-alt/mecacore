@@ -15,6 +15,8 @@ import { dansJours, dateLongueFR, eur, heureFR, joursDepuis, nomClient } from "@
 import { can, canSeeMargins } from "@/lib/permissions";
 import { LIBELLE_ORIGINE, piecesACommander } from "@/lib/services/a-commander";
 import { chargerPlanning } from "@/lib/services/planning";
+import { tableauObjectifs } from "@/lib/services/objectifs";
+import { CarteObjectifs, CarteRepartition, CarteSemaines } from "@/components/dashboard/objectifs";
 import { piecesEnAlerte } from "@/lib/services/pieces";
 import { rappelsAEnvoyer } from "@/lib/services/rappels";
 import { RappelsAEnvoyer } from "@/components/rdv/rappels-a-envoyer";
@@ -56,6 +58,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const [duPlanning, auPlanning] = vuePlanning === "week" ? [lundiDe(jourPlanning), ajouterJoursStr(lundiDe(jourPlanning), 6)] : [jourPlanning, ajouterJoursStr(jourPlanning, 3)];
   const voitPlanning = can(user, "read", "rdv");
 
+  const objectifs = await tableauObjectifs();
   const [analyse, orEnCours, orAttente, impayes, alertesStock, devisEnvoyes, ordres, fichesATraiter] = await Promise.all([
     analyser("mois"),
     db.ordreReparation.count({ where: { statut: { in: ["SIGNE", "EN_COURS"] } } }),
@@ -87,7 +90,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const marges = canSeeMargins(user);
 
   const kpis = [
-    { l: "Chiffre d'affaires du mois", v: eur(analyse.caHT), s: `${analyse.nbFactures} facture${analyse.nbFactures > 1 ? "s" : ""} HT` },
+    { l: "Chiffre d'affaires du mois", v: `${eur(objectifs.mois.realiseHT)} HT`, s: `${eur(objectifs.mois.realiseTTC)} TTC · ${analyse.nbFactures} facture${analyse.nbFactures > 1 ? "s" : ""}` },
     ...(marges ? [{ l: "Marge", v: `${analyse.margePct} %`, s: eur(analyse.marge) }] : []),
     { l: "OR en cours", v: String(orEnCours), s: `dont ${orAttente} en attente de signature` },
     { l: "Factures impayées", v: eur(totalImpaye), s: `${impayes.length} facture${impayes.length > 1 ? "s" : ""} échue${impayes.length > 1 ? "s" : ""}`, danger: impayes.length > 0 },
@@ -126,12 +129,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         ))}
       </dl>
 
+      {/* Objectifs (Paramètres › Objectifs), répartition du chiffre d'affaires et chiffre d'affaires par semaine. */}
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <CarteObjectifs semaine={objectifs.semaine} mois={objectifs.mois} joursRestants={objectifs.joursRestants} parametres={can(user, "update", "parametre")} />
+        <CarteRepartition repartition={objectifs.repartition} libelleMois={objectifs.libelleMois} />
+      </div>
+      <div className="mb-4">
+        <CarteSemaines semaines={objectifs.semaines} objectifSemaineHT={objectifs.objectifSemaineHT} libelleMois={objectifs.libelleMois} />
+      </div>
+
       {voitCommandes && (
         <Card className="mb-4">
           <CardHeader>
             <CardTitle>Pièces à commander</CardTitle>
             <CardAction>
-              <Link href="/bons-livraison" className="text-sm text-link hover:underline">
+              <Link href="/pieces-livraisons?onglet=commander" className="text-sm text-link hover:underline">
                 Voir toutes les pièces à commander →
               </Link>
             </CardAction>

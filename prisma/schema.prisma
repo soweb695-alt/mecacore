@@ -67,6 +67,12 @@ enum StatutOrdre {
   FACTURE
 }
 
+/// Pièces à préparer (OR ou BL) : vide = à préparer.
+enum StatutPreparation {
+  EN_COURS
+  PREPARE
+}
+
 enum StatutBonCommande {
   EN_ATTENTE
   RECEPTIONNEE_PARTIELLE
@@ -434,13 +440,13 @@ model LigneDevis {
 }
 
 model OrdreReparation {
-  id                    String      @id @default(cuid())
+  id                    String             @id @default(cuid())
   /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
-  tenantId              String      @default(dbgenerated())
+  tenantId              String             @default(dbgenerated())
   numero                String
-  devisId               String      @unique
+  devisId               String             @unique
   userId                String?
-  statut                StatutOrdre @default(EN_ATTENTE_SIGNATURE)
+  statut                StatutOrdre        @default(EN_ATTENTE_SIGNATURE)
   signatureUrl          String?
   /// Signature du client (PNG), enregistrée en base. Null : ancienne signature du stockage de fichiers.
   signatureData         Bytes?
@@ -451,8 +457,11 @@ model OrdreReparation {
   kilometrage           Int?
   /// « Pièces à préparer » : document imprimé (la ligne disparaît de la liste 2 jours après).
   preparationImprimeeLe DateTime?
-  createdAt             DateTime    @default(now())
-  updatedAt             DateTime    @updatedAt
+  /// Pièces à préparer : en cours de préparation ou préparé (vide = à préparer) ; « Préparé » retire la ligne de la liste.
+  preparationStatut     StatutPreparation?
+  preparationLe         DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 
   devis     Devis          @relation(fields: [devisId], references: [id], onDelete: Restrict)
   user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -561,6 +570,8 @@ model LigneBonCommande {
   commandeeLe     DateTime?
   /// Livraison prévue (jour, heure de Paris).
   livraisonPrevue DateTime? @db.Date
+  /// Pièce entièrement reçue (« Pièce reçue ») : elle quitte « Pièces à commander » (historique des pièces reçues).
+  recueLe         DateTime?
 
   bonCommande BonCommande @relation(fields: [bonCommandeId], references: [id], onDelete: Cascade)
   piece       Piece       @relation(fields: [pieceId], references: [id], onDelete: Restrict)
@@ -572,20 +583,23 @@ model LigneBonCommande {
 }
 
 model BonLivraison {
-  id                    String          @id @default(cuid())
+  id                    String             @id @default(cuid())
   /// Garage (tenant) propriétaire : renseigné par la base depuis le contexte de la requête (sécurité RLS).
-  tenantId              String          @default(dbgenerated())
+  tenantId              String             @default(dbgenerated())
   numero                String
   bonCommandeId         String?
   clientId              String?
-  devisId               String?         @unique
+  devisId               String?            @unique
   factureId             String?
-  statut                StatutLivraison @default(EN_ATTENTE)
-  dateLivraison         DateTime        @default(now())
+  statut                StatutLivraison    @default(EN_ATTENTE)
+  dateLivraison         DateTime           @default(now())
   livreLe               DateTime?
   /// « Pièces à préparer » : document imprimé (la ligne disparaît de la liste 2 jours après).
   preparationImprimeeLe DateTime?
-  createdAt             DateTime        @default(now())
+  /// Pièces à préparer : en cours de préparation ou préparé (vide = à préparer) ; « Préparé » retire la ligne de la liste.
+  preparationStatut     StatutPreparation?
+  preparationLe         DateTime?
+  createdAt             DateTime           @default(now())
 
   bonCommande BonCommande?        @relation(fields: [bonCommandeId], references: [id], onDelete: SetNull)
   client      Client?             @relation(fields: [clientId], references: [id], onDelete: SetNull)
@@ -911,6 +925,9 @@ model ParametreGarage {
   gmailMotDePasse        String?
   /// Paramètres › Stocks : seuil d'alerte proposé pour une nouvelle pièce.
   seuilAlerteDefaut      Int             @default(5)
+  /// Objectifs de chiffre d'affaires HT (Paramètres › Objectifs) : vide = pas d'objectif. Le TTC est calculé (TVA 20 %).
+  objectifSemaineHT      Decimal?        @db.Decimal(12, 2)
+  objectifMoisHT         Decimal?        @db.Decimal(12, 2)
   /// Ancienne clé de stockage du logo (S3 / disque). Remplacée par `logoData`, gardée pour les logos déjà envoyés.
   logoUrl                String?
   /// Logo (PNG ou JPEG, 1 Mo max) stocké en base : fonctionne sans stockage S3 (disque en lecture seule sur Vercel).

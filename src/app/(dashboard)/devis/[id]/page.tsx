@@ -8,6 +8,8 @@ import { DevisActions, LienDocument } from "@/components/devis/devis-actions";
 import { DevisEditor } from "@/components/devis/devis-editor";
 import { CreerFactureButton } from "@/components/factures/creer-facture-button";
 import { EnvoiEmailButton } from "@/components/envoi-email-button";
+import { ConfirmButton } from "@/components/confirm-button";
+import { Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { LABELS, StatusBadge, TONE_DEVIS } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,7 +52,7 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
       {d.ordre && (d.ordre.statut === "A_TRAITER_MAGASIN" || d.ordre.statut === "FACTURE") && can(user, "create", "message") && (
         <EnvoiEmailButton label="Véhicule prêt" sujet="Véhicule prêt" url={`/api/ordres-reparation/${d.ordre.id}/vehicule-pret`} client={nomClient(d.client)} email={d.client.email} />
       )}
-      {d.bonLivraison && can(user, "read", "bonLivraison") && <LienDocument href="/bons-livraison" libelle={`${d.bonLivraison.numero} (${LABELS.statutBL[d.bonLivraison.statut].toLowerCase()})`} />}
+      {d.bonLivraison && can(user, "read", "bonLivraison") && <LienDocument href="/pieces-livraisons?onglet=livraisons" libelle={`${d.bonLivraison.numero} (${LABELS.statutBL[d.bonLivraison.statut].toLowerCase()})`} />}
       {d.facture && can(user, "read", "facture") && (
         <Link href={`/factures/${d.facture.id}`} className="inline-flex h-9 items-center rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
           {d.facture.numero ?? "Facture brouillon"}
@@ -68,6 +70,11 @@ export default async function DevisDetail({ params }: { params: Promise<{ id: st
         penuries={penuries}
         priseEnCompteSeuil={d.priseEnCompteSeuil}
       />
+      {d.statut === "BROUILLON" && can(user, "update", "devis") && (
+        <ConfirmButton label="Supprimer le brouillon" title="Supprimer ce brouillon ?" description="Le brouillon est supprimé définitivement (son numéro n'est pas réutilisé). S'il venait d'un devis à traiter, la demande revient dans « À traiter »." url={`/api/devis/${d.id}`} success="Brouillon supprimé" variant="outline" size="default" redirectTo="/devis?onglet=brouillons">
+          <Trash2 aria-hidden />
+        </ConfirmButton>
+      )}
       {d.statut === "VALIDE" && !d.facture && !d.bonLivraison?.factureId && can(user, "create", "facture") && <CreerFactureButton devisId={d.id} totaux={d.totauxAvantRemise} remise={d.remise} />}
     </>
   );
