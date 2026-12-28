@@ -492,3 +492,17 @@ export async function lireDevis(id: string, user: PermissionUser) {
     lignes,
   };
 }
+
+/**
+ * Suppression d'un brouillon (jamais envoyé ni validé). Le numéro n'est pas réutilisé ; un rendez-vous rattaché le reste
+ * sans devis ; une demande « devis à traiter » d'origine revient dans « À traiter ».
+ */
+export async function supprimerDevisBrouillon(id: string) {
+  const r = await db.devis.deleteMany({ where: { id, statut: "BROUILLON" } });
+  if (r.count === 0) {
+    const d = await db.devis.findUnique({ where: { id }, select: { statut: true } });
+    if (!d) throw new ApiError(404, "Devis introuvable", "INTROUVABLE");
+    throw new ApiError(409, "Seul un brouillon peut être supprimé", "STATUT_INVALIDE");
+  }
+  return { id };
+}

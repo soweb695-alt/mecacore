@@ -6,6 +6,7 @@ import { CommunicationForm } from "@/components/parametres/communication-form";
 import { FacturationForm } from "@/components/parametres/facturation-form";
 import { CategoriesControleEditor } from "@/components/parametres/categories-controle-editor";
 import { SectionParametres } from "@/components/parametres/section";
+import { ObjectifsForm } from "@/components/parametres/objectifs-form";
 import { SeuilForm } from "@/components/parametres/seuil-form";
 import { PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
@@ -24,6 +25,7 @@ const ONGLETS = [
   { cle: "communication", libelle: "Communication" },
   { cle: "stocks", libelle: "Stocks & alertes" },
   { cle: "fiche", libelle: "Fiche de contrôle" },
+  { cle: "objectifs", libelle: "Objectifs" },
 ] as const;
 type Onglet = (typeof ONGLETS)[number]["cle"];
 
@@ -86,6 +88,12 @@ export default async function ParametresPage({ searchParams }: { searchParams: P
       {onglet === "stocks" && <OngletStocks seuil={g?.seuilAlerteDefaut ?? 5} />}
 
       {onglet === "fiche" && <OngletFiche />}
+
+      {onglet === "objectifs" && (
+        <SectionParametres titre="Objectifs de chiffre d'affaires" description="Affichés sur le tableau de bord avec une barre de progression (rouge jusqu'à 40 %, orange de 40 à 70 %, vert à partir de 70 %). Saisissez le HT ou le TTC (TVA 20 %), l'autre se calcule ; laissez vide pour ne pas fixer d'objectif. Le chiffre d'affaires compté : les factures émises, hors brouillons et factures annulées.">
+          <ObjectifsForm semaineHT={g?.objectifSemaineHT == null ? null : Number(g.objectifSemaineHT)} moisHT={g?.objectifMoisHT == null ? null : Number(g.objectifMoisHT)} />
+        </SectionParametres>
+      )}
     </>
   );
 }

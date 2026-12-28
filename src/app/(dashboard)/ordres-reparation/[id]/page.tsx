@@ -124,7 +124,7 @@ export default async function OrdreDetail({ params }: { params: Promise<{ id: st
                 </Link>
               )}
               {retours !== null && (
-                <Link href={`/retours?ordreId=${o.id}`} className="inline-flex h-9 items-center rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
+                <Link href={`/pieces-livraisons?onglet=retours&ordreId=${o.id}`} className="inline-flex h-9 items-center rounded-lg border px-3.5 text-sm font-medium hover:bg-muted">
                   Retours et consignes ({retours})
                 </Link>
               )}
