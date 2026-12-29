@@ -396,7 +396,6 @@ test("12. OR : travaux, fiche de contrôle et kilométrage par l'atelier, puis f
 
   // Le Magasin : alerte, pastille, onglet dédié ; il finalise puis émet la facture préparée.
   await login(page, E2E.secretariat.email, E2E.secretariat.password);
-  await expect(page.getByText(`${numeroOr} à traiter par le Magasin`)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Navigation principale" }).getByLabel("1 ordre de réparation à traiter")).toBeVisible();
   await page.goto("/ordres-reparation?vue=magasin");
   await expect(page.getByRole("link", { name: numeroOr })).toBeVisible();
@@ -885,16 +884,15 @@ test("25. atelier : sortie d'une pièce pour le garage (menu à part), visible p
   await expect(page.getByRole("cell", { name: "Essai atelier" })).toBeVisible();
 });
 
-test("26. tableau de bord : chiffres en bandeau, Pièces à commander en premier, planning 3 jours / Semaine retenu", async ({ page }) => {
+test("26. tableau de bord : bandeau, objectifs / répartition / CA par semaine / rappels sur une ligne, planning 3 jours / Semaine retenu", async ({ page }) => {
   await login(page, E2E.secretariat.email, E2E.secretariat.password);
   await page.goto("/dashboard");
   await expect(page.getByText("Chiffre d'affaires du mois")).toBeVisible();
   const titres = await page.locator("[data-slot=card-title]").allTextContents();
-  expect(titres.indexOf("Pièces à commander")).toBeGreaterThanOrEqual(0);
-  expect(titres.indexOf("Pièces à commander")).toBeLessThan(titres.indexOf("Planning"));
-  expect(titres.indexOf("Planning")).toBeLessThan(titres.indexOf("À traiter"));
-  // La sortie du parcours 25 (sous le seuil d'alerte) est à commander.
-  await expect(page.getByRole("row", { name: /E2E-PLAQ/ })).toBeVisible();
+  expect(titres).toEqual(["Objectifs", "Répartition du CA", "CA par semaine (HT)", "Rappels à envoyer", "Planning"]);
+  // Les 4 premiers blocs sont sur la même ligne (ordinateur).
+  const hauts = await page.locator("[data-slot=card]").evaluateAll((els) => els.slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(new Set(hauts).size).toBe(1);
 
   // 3 jours par défaut, puis Semaine du lundi au samedi ; le choix est retenu.
   await expect(page.locator(".rbc-time-header .rbc-header")).toHaveCount(3);
@@ -975,8 +973,8 @@ test("28. objectifs et graphiques du tableau de bord, « Préparé » avec confi
   await page.goto("/dashboard");
   await expect(page.getByRole("progressbar", { name: "Objectif cette semaine" })).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Objectif ce mois-ci" })).toBeVisible();
-  await expect(page.getByText(/Répartition du chiffre d'affaires/)).toBeVisible();
-  await expect(page.getByText(/Chiffre d'affaires par semaine/)).toBeVisible();
+  await expect(page.getByText("Répartition du CA", { exact: true })).toBeVisible();
+  await expect(page.getByText("CA par semaine (HT)", { exact: true })).toBeVisible();
 
   // Pièces à préparer : « Préparé » demande confirmation, puis la ligne quitte la liste.
   await page.goto("/pieces-livraisons?onglet=preparer");
